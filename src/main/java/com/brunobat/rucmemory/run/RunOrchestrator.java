@@ -25,6 +25,9 @@ public class RunOrchestrator {
         if (!Files.isDirectory(inputRoot)) {
             throw new InvalidRunRequestException("Input root is not a directory: " + inputRoot);
         }
+        if (!Files.isReadable(inputRoot) || !Files.isExecutable(inputRoot)) {
+            throw new InvalidRunRequestException("Input root is not readable: " + inputRoot);
+        }
         DiscoveryResult discovered = discovery.discover(inputRoot);
         int processed = 0;
         List<RunResult.FailedFile> failed = new ArrayList<>();

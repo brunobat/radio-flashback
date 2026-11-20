@@ -61,9 +61,10 @@ public class IngestCommand implements Callable<Integer> {
     }
 
     private static void printSummary(PrintWriter out, RunResult result) {
-        out.printf("processed: %d, already done: %d, skipped (invalid name): %d, failed: %d%n",
-                result.processed(), result.alreadyDone(), result.skippedInvalid().size(), result.failed().size());
-        result.skippedInvalid().forEach(s -> out.printf("skipped: %s (%s)%n", s.relativePath(), s.reason()));
+        out.printf("processed: %d, already done: %d, skipped (invalid name): %d, skipped (other): %d, failed: %d%n",
+                result.processed(), result.alreadyDone(), result.skippedInvalidName(), result.skippedOther(),
+                result.failed().size());
+        result.skipped().forEach(s -> out.printf("skipped: %s (%s)%n", s.relativePath(), s.reason()));
         result.failed().forEach(f -> out.printf("failed: %s (%s)%n", f.relativePath(), f.reason()));
         out.flush();
     }

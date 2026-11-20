@@ -2,10 +2,12 @@ package com.brunobat.rucmemory.cli;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -52,5 +54,43 @@ class IngestCommandTest {
         assertEquals(0, result.exitCode(), result.getErrorOutput());
         assertTrue(result.getOutput().contains("skipped (invalid name): 1"), result.getOutput());
         assertTrue(result.getOutput().contains("skipped: 2004/notes.txt (invalid name)"), result.getOutput());
+    }
+
+    @Test
+    void unreadableInputRootExitsWithTwo(QuarkusMainLauncher launcher) throws IOException {
+        Path input = Files.createDirectories(tmp.resolve("locked"));
+        Files.setPosixFilePermissions(input, PosixFilePermissions.fromString("---------"));
+        try {
+            assumeFalse(Files.isReadable(input), "running with privileges that ignore permissions");
+
+            LaunchResult result = launcher.launch("ingest", "--input", input.toString(),
+                    "--output", tmp.resolve("out").toString());
+
+            assertEquals(2, result.exitCode());
+            assertTrue(result.getErrorOutput().contains("Input root is not readable"), result.getErrorOutput());
+        } finally {
+            Files.setPosixFilePermissions(input, PosixFilePermissions.fromString("rwx------"));
+        }
+    }
+
+    @Test
+    void skipCountsAreReportedPerReason(QuarkusMainLauncher launcher) throws IOException {
+        Path input = Files.createDirectories(tmp.resolve("in"));
+        Files.write(input.resolve("notes.txt"), new byte[] { 1 });
+        Path locked = Files.createDirectories(input.resolve("locked"));
+        Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("---------"));
+        try {
+            assumeFalse(Files.isReadable(locked), "running with privileges that ignore permissions");
+
+            LaunchResult result = launcher.launch("ingest", "--input", input.toString(),
+                    "--output", tmp.resolve("out").toString());
+
+            assertEquals(0, result.exitCode(), result.getErrorOutput());
+            assertTrue(result.getOutput().contains("skipped (invalid name): 1, skipped (other): 1"),
+                    result.getOutput());
+            assertTrue(result.getOutput().contains("skipped: locked (unreadable)"), result.getOutput());
+        } finally {
+            Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("rwx------"));
+        }
     }
 }

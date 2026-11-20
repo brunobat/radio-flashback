@@ -7,7 +7,8 @@ import java.util.List;
  * Outcome of walking the input tree.
  *
  * @param broadcastFiles valid broadcast files, ordered by the time in their name
- * @param skipped files ignored because their name is not a broadcast file name
+ * @param skipped inputs left out, each with its reason: an invalid name, an unreadable file or folder, a
+ *        symbolic link loop or a duplicate of an earlier file
  */
 public record DiscoveryResult(List<DiscoveredFile> broadcastFiles, List<Skipped> skipped) {
 
