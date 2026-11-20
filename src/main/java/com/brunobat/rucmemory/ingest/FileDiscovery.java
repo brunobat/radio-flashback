@@ -35,13 +35,28 @@ public class FileDiscovery {
             .thenComparing(f -> f.relativePath().toString());
 
     public DiscoveryResult discover(Path inputRoot) {
+        return discover(inputRoot, null);
+    }
+
+    /**
+     * @param excluded a folder never to descend into, typically the output root when it sits inside the input tree,
+     *        so that generated files are not reported on every run; may be {@code null} or not exist yet
+     */
+    public DiscoveryResult discover(Path inputRoot, Path excluded) {
         // a symbolic link given as the root is resolved so the walk descends into its target
         Path root = realPath(inputRoot);
+        Path skipDir = excluded != null && Files.isDirectory(excluded) ? realPath(excluded) : null;
         List<DiscoveredFile> broadcastFiles = new ArrayList<>();
         List<DiscoveryResult.Skipped> skipped = new ArrayList<>();
         try {
             Files.walkFileTree(root, EnumSet.of(FileVisitOption.FOLLOW_LINKS), Integer.MAX_VALUE,
                     new SimpleFileVisitor<>() {
+                        @Override
+                        public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
+                            return skipDir != null && realPath(dir).equals(skipDir) ? FileVisitResult.SKIP_SUBTREE
+                                    : FileVisitResult.CONTINUE;
+                        }
+
                         @Override
                         public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) {
                             if (attrs.isRegularFile()) {

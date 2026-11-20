@@ -144,4 +144,15 @@ class FileDiscoveryTest {
         assertEquals(List.of(new DiscoveryResult.Skipped(Path.of("b/20040316000011.wav"),
                 FileDiscovery.DUPLICATE_OF + "a/20040316000011.wav")), result.skipped());
     }
+
+    @Test
+    void excludedOutputFolderInsideTheInputIsNotWalked() throws IOException {
+        touch("2004/20040316000011.wav");
+        touch("ruc-output/files/2004/20040316000011/state.json");
+
+        DiscoveryResult result = new FileDiscovery().discover(input, input.resolve("ruc-output"));
+
+        assertEquals(1, result.broadcastFiles().size());
+        assertEquals(List.of(), result.skipped());
+    }
 }

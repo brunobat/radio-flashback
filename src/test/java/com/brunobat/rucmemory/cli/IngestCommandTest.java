@@ -45,7 +45,6 @@ class IngestCommandTest {
     @Test
     void validTreeReportsSkippedNames(QuarkusMainLauncher launcher) throws IOException {
         Path input = Files.createDirectories(tmp.resolve("in/2004"));
-        Files.write(input.resolve("20040316000011.wav"), new byte[] { 1 });
         Files.write(input.resolve("notes.txt"), new byte[] { 1 });
 
         LaunchResult result = launcher.launch("ingest", "--input", tmp.resolve("in").toString(),
@@ -92,5 +91,18 @@ class IngestCommandTest {
         } finally {
             Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("rwx------"));
         }
+    }
+
+    @Test
+    void failedFileExitsWithOne(QuarkusMainLauncher launcher) throws IOException {
+        Path input = Files.createDirectories(tmp.resolve("in"));
+        Files.writeString(input.resolve("20040316000011.wav"), "not audio");
+
+        LaunchResult result = launcher.launch("ingest", "--input", input.toString(),
+                "--output", tmp.resolve("out").toString());
+
+        assertEquals(1, result.exitCode(), result.getErrorOutput());
+        assertTrue(result.getOutput().contains("failed: 20040316000011.wav (unsupported or unreadable audio)"),
+                result.getOutput());
     }
 }
