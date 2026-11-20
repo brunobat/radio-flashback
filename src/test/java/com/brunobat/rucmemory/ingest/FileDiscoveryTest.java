@@ -1,10 +1,12 @@
 package com.brunobat.rucmemory.ingest;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -94,5 +96,25 @@ class FileDiscoveryTest {
         assertEquals(1, result.broadcastFiles().size());
         assertEquals(List.of(new DiscoveryResult.Skipped(Path.of("a/back"), FileDiscovery.LINK_LOOP)),
                 result.skipped());
+    }
+
+    @Test
+    void unreadableFolderIsReportedAndSiblingsAreStillFound() throws IOException {
+        touch("2004/20040316000011.wav");
+        touch("locked/20040316010011.wav");
+        Path locked = input.resolve("locked");
+        Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("---------"));
+        try {
+            assumeFalse(Files.isReadable(locked), "running with privileges that ignore permissions");
+
+            DiscoveryResult result = new FileDiscovery().discover(input);
+
+            assertEquals(List.of(Path.of("2004/20040316000011.wav")),
+                    result.broadcastFiles().stream().map(DiscoveredFile::relativePath).toList());
+            assertEquals(List.of(new DiscoveryResult.Skipped(Path.of("locked"), FileDiscovery.UNREADABLE)),
+                    result.skipped());
+        } finally {
+            Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("rwx------"));
+        }
     }
 }

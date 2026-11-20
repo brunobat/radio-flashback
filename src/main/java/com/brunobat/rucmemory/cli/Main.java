@@ -26,6 +26,8 @@ public class Main implements QuarkusApplication {
 
     @Override
     public int run(String... args) {
-        return new CommandLine(new RucMemoryCommand(), factory).execute(args);
+        return new CommandLine(new RucMemoryCommand(), factory)
+                .setExecutionExceptionHandler(new UnexpectedErrorHandler())
+                .execute(args);
     }
 }

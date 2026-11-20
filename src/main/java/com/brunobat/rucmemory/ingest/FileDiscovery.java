@@ -18,12 +18,14 @@ import jakarta.enterprise.context.ApplicationScoped;
 
 /**
  * Finds broadcast files at any depth below an input root. Symbolic links to files and folders are followed;
- * a link that loops back onto one of its parents is reported as skipped instead of being walked again.
+ * a link that loops back onto one of its parents, and any file or folder that cannot be read, is reported as
+ * skipped while the walk carries on.
  */
 @ApplicationScoped
 public class FileDiscovery {
 
     public static final String LINK_LOOP = "symbolic link loop";
+    public static final String UNREADABLE = "unreadable";
 
     private static final Comparator<DiscoveredFile> BY_BROADCAST_TIME = Comparator
             .comparing((DiscoveredFile f) -> f.name().start().toInstant())
@@ -49,12 +51,11 @@ public class FileDiscovery {
                         }
 
                         @Override
-                        public FileVisitResult visitFileFailed(Path file, IOException exc) throws IOException {
-                            if (exc instanceof FileSystemLoopException) {
-                                skipped.add(new DiscoveryResult.Skipped(root.relativize(file), LINK_LOOP));
-                                return FileVisitResult.CONTINUE;
-                            }
-                            throw exc;
+                        public FileVisitResult visitFileFailed(Path file, IOException exc) {
+                            // an unreadable folder must not hide the rest of the archive
+                            String reason = exc instanceof FileSystemLoopException ? LINK_LOOP : UNREADABLE;
+                            skipped.add(new DiscoveryResult.Skipped(root.relativize(file), reason));
+                            return FileVisitResult.CONTINUE;
                         }
                     });
         } catch (IOException e) {

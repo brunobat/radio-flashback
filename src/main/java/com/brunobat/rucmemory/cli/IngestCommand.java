@@ -22,7 +22,7 @@ public class IngestCommand implements Callable<Integer> {
 
     static final int EXIT_OK = 0;
     static final int EXIT_FILES_FAILED = 1;
-    static final int EXIT_CANNOT_RUN = 2;
+    public static final int EXIT_CANNOT_RUN = 2;
 
     @Option(names = "--input", description = "Input root (default: ruc.input-root)")
     Path input;
