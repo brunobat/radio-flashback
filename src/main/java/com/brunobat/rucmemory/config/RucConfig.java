@@ -56,6 +56,11 @@ public interface RucConfig {
         Optional<String> language();
 
         /**
+         * Model name sent to the Whisper service; servers that load a single model ignore it.
+         */
+        Optional<String> model();
+
+        /**
          * Maximum time allowed to transcribe a single file.
          */
         @WithDefault("PT30M")
