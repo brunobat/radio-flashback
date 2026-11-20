@@ -11,8 +11,8 @@ import java.util.concurrent.Callable;
 
 import org.junit.jupiter.api.Test;
 
-import picocli.CommandLine;
 import picocli.CommandLine.Command;
+import picocli.CommandLine;
 
 class ExitCodeTest {
 

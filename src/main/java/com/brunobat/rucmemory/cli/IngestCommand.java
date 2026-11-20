@@ -8,9 +8,9 @@ import java.util.concurrent.Callable;
 import jakarta.inject.Inject;
 
 import com.brunobat.rucmemory.config.RucConfig;
-import com.brunobat.rucmemory.run.InvalidRunRequestException;
-import com.brunobat.rucmemory.run.RunOrchestrator;
-import com.brunobat.rucmemory.run.RunResult;
+import com.brunobat.rucmemory.run.model.InvalidRunRequestException;
+import com.brunobat.rucmemory.run.model.RunResult;
+import com.brunobat.rucmemory.run.service.RunService;
 
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Model.CommandSpec;
@@ -37,7 +37,7 @@ public class IngestCommand implements Callable<Integer> {
     RucConfig config;
 
     @Inject
-    RunOrchestrator orchestrator;
+    RunService runService;
 
     @Override
     public Integer call() {
@@ -51,7 +51,7 @@ public class IngestCommand implements Callable<Integer> {
         Path outputRoot = output != null ? output : config.outputRoot();
         RunResult result;
         try {
-            result = orchestrator.run(inputRoot.get(), outputRoot);
+            result = runService.run(inputRoot.get(), outputRoot);
         } catch (InvalidRunRequestException e) {
             err.println(e.getMessage());
             return EXIT_CANNOT_RUN;
