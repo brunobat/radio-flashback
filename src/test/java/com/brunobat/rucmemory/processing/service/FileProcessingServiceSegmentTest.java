@@ -21,12 +21,15 @@ import java.util.List;
 import jakarta.inject.Inject;
 
 import org.eclipse.microprofile.config.ConfigProvider;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.ArgumentCaptor;
 
+import com.brunobat.rucmemory.analysis.model.AnalysisReply;
 import com.brunobat.rucmemory.analysis.model.PlannedSegment;
 import com.brunobat.rucmemory.analysis.model.SegmentPlan;
+import com.brunobat.rucmemory.analysis.service.AnalysisAgentService;
 import com.brunobat.rucmemory.analysis.service.SegmentPlanValidator;
 import com.brunobat.rucmemory.analysis.service.SegmentationAgentService;
 import com.brunobat.rucmemory.processing.model.FileState;
@@ -69,6 +72,9 @@ class FileProcessingServiceSegmentTest {
     @InjectMock
     SegmentationAgentService segmentation;
 
+    @InjectMock
+    AnalysisAgentService analysis;
+
     @Inject
     RunService runService;
 
@@ -77,6 +83,12 @@ class FileProcessingServiceSegmentTest {
 
     @TempDir
     Path tmp;
+
+    @BeforeEach
+    void analysisSucceeds() {
+        when(analysis.analyse(any(), any(), any(), any())).thenReturn(new AnalysisReply("", "", List.of(), "",
+                "MUSIC", "", List.of(), "", false, ""));
+    }
 
     private Path oneFile() throws IOException {
         Path in = Files.createDirectories(tmp.resolve("in"));

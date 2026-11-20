@@ -10,6 +10,7 @@ import java.util.Optional;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 
+import com.brunobat.rucmemory.analysis.model.FileAnalysis;
 import com.brunobat.rucmemory.analysis.model.SegmentPlan;
 import com.brunobat.rucmemory.processing.model.FileState;
 import com.brunobat.rucmemory.transcription.model.Transcript;
@@ -28,6 +29,7 @@ public class FileStateRepository {
     static final String STATE = "state.json";
     static final String TRANSCRIPT = "transcript.json";
     static final String SEGMENTS = "segments.json";
+    static final String ANALYSIS = "analysis.json";
 
     private final JsonMapper mapper;
     private final ObjectWriter writer;
@@ -60,6 +62,14 @@ public class FileStateRepository {
 
     public void writeSegments(Path fileDir, SegmentPlan plan) {
         write(fileDir.resolve(SEGMENTS), plan);
+    }
+
+    public Optional<FileAnalysis> readAnalysis(Path fileDir) {
+        return read(fileDir.resolve(ANALYSIS), FileAnalysis.class);
+    }
+
+    public void writeAnalysis(Path fileDir, FileAnalysis analysis) {
+        write(fileDir.resolve(ANALYSIS), analysis);
     }
 
     <T> Optional<T> read(Path file, Class<T> type) {

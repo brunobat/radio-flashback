@@ -23,9 +23,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import com.brunobat.rucmemory.analysis.model.AnalysisReply;
 import com.brunobat.rucmemory.analysis.model.BlockType;
 import com.brunobat.rucmemory.analysis.model.PlannedSegment;
 import com.brunobat.rucmemory.analysis.model.SegmentPlan;
+import com.brunobat.rucmemory.analysis.service.AnalysisAgentService;
 import com.brunobat.rucmemory.analysis.service.SegmentationAgentService;
 import com.brunobat.rucmemory.broadcast.model.AudioFormat;
 import com.brunobat.rucmemory.processing.model.FileState;
@@ -58,6 +60,9 @@ class FileProcessingServiceTranscribeTest {
     @InjectMock
     SegmentationAgentService segmentation;
 
+    @InjectMock
+    AnalysisAgentService analysis;
+
     @Inject
     RunService runService;
 
@@ -69,6 +74,8 @@ class FileProcessingServiceTranscribeTest {
 
     @BeforeEach
     void laterStagesSucceed() {
+        when(analysis.analyse(any(), any(), any(), any())).thenReturn(new AnalysisReply("", "", List.of(), "",
+                "MUSIC", "", List.of(), "", false, ""));
         when(segmentation.segment(any(), anyLong(), any())).thenReturn(new SegmentPlan(
                 List.of(new PlannedSegment(0, 15, BlockType.PROGRAM, true, true))));
     }

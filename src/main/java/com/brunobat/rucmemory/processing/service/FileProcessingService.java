@@ -2,6 +2,7 @@ package com.brunobat.rucmemory.processing.service;
 
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 import jakarta.enterprise.context.ApplicationScoped;
@@ -9,12 +10,19 @@ import jakarta.inject.Inject;
 
 import org.jboss.logging.Logger;
 
+import com.brunobat.rucmemory.analysis.model.BlockType;
+import com.brunobat.rucmemory.analysis.model.FileAnalysis;
+import com.brunobat.rucmemory.analysis.model.PlannedSegment;
+import com.brunobat.rucmemory.analysis.model.SegmentAnalysis;
 import com.brunobat.rucmemory.analysis.model.SegmentPlan;
+import com.brunobat.rucmemory.analysis.service.AnalysisAgentService;
+import com.brunobat.rucmemory.analysis.service.AnalysisNormalizer;
 import com.brunobat.rucmemory.analysis.service.LlmRetry;
 import com.brunobat.rucmemory.analysis.service.SegmentPlanValidator;
 import com.brunobat.rucmemory.analysis.service.SegmentationAgentService;
 import com.brunobat.rucmemory.analysis.service.TranscriptFormatter;
 import com.brunobat.rucmemory.broadcast.model.AudioFormat;
+import com.brunobat.rucmemory.broadcast.model.BroadcastFileName;
 import com.brunobat.rucmemory.broadcast.model.DiscoveredFile;
 import com.brunobat.rucmemory.broadcast.service.AudioFormatDetectionService;
 import com.brunobat.rucmemory.config.RucConfig;
@@ -26,6 +34,7 @@ import com.brunobat.rucmemory.processing.model.Status;
 import com.brunobat.rucmemory.processing.model.Step;
 import com.brunobat.rucmemory.processing.repository.FileStateRepository;
 import com.brunobat.rucmemory.transcription.model.Transcript;
+import com.brunobat.rucmemory.transcription.model.TranscriptPiece;
 import com.brunobat.rucmemory.transcription.service.SpeechToTextService;
 
 /**
@@ -52,6 +61,9 @@ public class FileProcessingService {
     SegmentationAgentService segmentation;
 
     @Inject
+    AnalysisAgentService analysis;
+
+    @Inject
     RucConfig config;
 
     public FileOutcome process(DiscoveredFile file, OutputLayout layout) {
@@ -73,6 +85,10 @@ public class FileProcessingService {
             step = Step.SEGMENT;
             if (state.stage() == Stage.TRANSCRIBED) {
                 state = segment(file, dir, state);
+            }
+            step = Step.ANALYSE;
+            if (state.stage() == Stage.SEGMENTED) {
+                state = analyse(file, dir, state);
             }
             return FileOutcome.processed();
         } catch (Exception e) {
@@ -118,6 +134,40 @@ public class FileProcessingService {
         return LlmRetry.call(config.llm().maxRetries(), "segmentation",
                 () -> SegmentPlanValidator.validate(segmentation.segment(file.name().fileName(), duration, text),
                         duration));
+    }
+
+    private FileState analyse(DiscoveredFile file, Path dir, FileState state) {
+        Transcript transcript = repository.readTranscript(dir)
+                .orElseThrow(() -> new IllegalStateException("transcript.json is missing"));
+        List<PlannedSegment> segments = repository.readSegments(dir)
+                .orElseThrow(() -> new IllegalStateException("segments.json is missing")).segments();
+        // segments analysed by an earlier attempt are kept; work continues with the first one missing
+        FileAnalysis done = repository.readAnalysis(dir).orElseGet(() -> new FileAnalysis(List.of()));
+        for (int i = done.segments().size(); i < segments.size(); i++) {
+            done = done.plus(analyse(file, transcript, segments.get(i), i == segments.size() - 1));
+            repository.writeAnalysis(dir, done);
+        }
+        state = state.completed(Stage.ANALYZED, Instant.now());
+        repository.writeState(dir, state);
+        return state;
+    }
+
+    private SegmentAnalysis analyse(DiscoveredFile file, Transcript transcript, PlannedSegment segment,
+            boolean last) {
+        if (segment.blockType() == BlockType.STATION_BREAK) {
+            return SegmentAnalysis.stationBreak();
+        }
+        List<TranscriptPiece> pieces = TranscriptFormatter.slice(transcript, segment.startSecond(),
+                segment.endSecond(), last);
+        if (!hasSpeech(new Transcript(transcript.language(), pieces))) {
+            return SegmentAnalysis.musicWithoutSpeech();
+        }
+        BroadcastFileName name = file.name();
+        String start = BroadcastFileName.format(name.at(segment.startSecond()));
+        String end = BroadcastFileName.format(name.at(segment.endSecond()));
+        String text = TranscriptFormatter.clockTimed(pieces, name);
+        return LlmRetry.call(config.llm().maxRetries(), "analysis of segment at " + start,
+                () -> AnalysisNormalizer.normalize(analysis.analyse(name.fileName(), start, end, text)));
     }
 
     static boolean hasSpeech(Transcript transcript) {
