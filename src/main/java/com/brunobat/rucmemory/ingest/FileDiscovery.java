@@ -12,7 +12,9 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import jakarta.enterprise.context.ApplicationScoped;
 
@@ -26,12 +28,14 @@ public class FileDiscovery {
 
     public static final String LINK_LOOP = "symbolic link loop";
     public static final String UNREADABLE = "unreadable";
+    public static final String DUPLICATE_OF = "duplicate of ";
 
     private static final Comparator<DiscoveredFile> BY_BROADCAST_TIME = Comparator
             .comparing((DiscoveredFile f) -> f.name().start().toInstant())
             .thenComparing(f -> f.relativePath().toString());
 
     public DiscoveryResult discover(Path inputRoot) {
+        // a symbolic link given as the root is resolved so the walk descends into its target
         Path root = realPath(inputRoot);
         List<DiscoveredFile> broadcastFiles = new ArrayList<>();
         List<DiscoveryResult.Skipped> skipped = new ArrayList<>();
@@ -62,16 +66,35 @@ public class FileDiscovery {
             throw new UncheckedIOException("Cannot read input tree " + root, e);
         }
         broadcastFiles.sort(BY_BROADCAST_TIME);
+        List<DiscoveredFile> unique = withoutDuplicates(broadcastFiles, skipped);
         skipped.sort(Comparator.comparing(s -> s.relativePath().toString()));
-        return new DiscoveryResult(List.copyOf(broadcastFiles), List.copyOf(skipped));
+        return new DiscoveryResult(unique, List.copyOf(skipped));
+    }
+
+    /**
+     * Links can make one recording reachable under several paths; only the first one in broadcast order is kept,
+     * so the same audio is never processed or exported twice.
+     */
+    private static List<DiscoveredFile> withoutDuplicates(List<DiscoveredFile> sorted,
+            List<DiscoveryResult.Skipped> skipped) {
+        Map<Path, DiscoveredFile> firstByRealPath = new HashMap<>();
+        List<DiscoveredFile> unique = new ArrayList<>();
+        for (DiscoveredFile file : sorted) {
+            DiscoveredFile first = firstByRealPath.putIfAbsent(realPath(file.path()), file);
+            if (first == null) {
+                unique.add(file);
+            } else {
+                skipped.add(new DiscoveryResult.Skipped(file.relativePath(), DUPLICATE_OF + first.relativePath()));
+            }
+        }
+        return List.copyOf(unique);
     }
 
     private static Path realPath(Path inputRoot) {
         try {
-            // a symbolic link given as the root is resolved so the walk descends into its target
             return inputRoot.toRealPath();
         } catch (IOException e) {
-            throw new UncheckedIOException("Cannot resolve input root " + inputRoot, e);
+            throw new UncheckedIOException("Cannot resolve " + inputRoot, e);
         }
     }
 }

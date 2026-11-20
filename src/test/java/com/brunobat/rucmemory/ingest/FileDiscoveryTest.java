@@ -117,4 +117,31 @@ class FileDiscoveryTest {
             Files.setPosixFilePermissions(locked, PosixFilePermissions.fromString("rwx------"));
         }
     }
+
+    @Test
+    void folderReachedThroughTwoPathsIsKeptOnce() throws IOException {
+        touch("2004/20040316000011.wav");
+        Files.createSymbolicLink(input.resolve("latest"), input.resolve("2004"));
+
+        DiscoveryResult result = new FileDiscovery().discover(input);
+
+        assertEquals(List.of(Path.of("2004/20040316000011.wav")),
+                result.broadcastFiles().stream().map(DiscoveredFile::relativePath).toList());
+        assertEquals(List.of(new DiscoveryResult.Skipped(Path.of("latest/20040316000011.wav"),
+                FileDiscovery.DUPLICATE_OF + "2004/20040316000011.wav")), result.skipped());
+    }
+
+    @Test
+    void linkedFileInsideTheTreeIsKeptOnce() throws IOException {
+        touch("a/20040316000011.wav");
+        Files.createDirectories(input.resolve("b"));
+        Files.createSymbolicLink(input.resolve("b/20040316000011.wav"), input.resolve("a/20040316000011.wav"));
+
+        DiscoveryResult result = new FileDiscovery().discover(input);
+
+        assertEquals(List.of(Path.of("a/20040316000011.wav")),
+                result.broadcastFiles().stream().map(DiscoveredFile::relativePath).toList());
+        assertEquals(List.of(new DiscoveryResult.Skipped(Path.of("b/20040316000011.wav"),
+                FileDiscovery.DUPLICATE_OF + "a/20040316000011.wav")), result.skipped());
+    }
 }
