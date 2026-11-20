@@ -2,7 +2,9 @@ package com.brunobat.rucmemory.processing.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -17,9 +19,14 @@ import java.util.List;
 
 import jakarta.inject.Inject;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import com.brunobat.rucmemory.analysis.model.BlockType;
+import com.brunobat.rucmemory.analysis.model.PlannedSegment;
+import com.brunobat.rucmemory.analysis.model.SegmentPlan;
+import com.brunobat.rucmemory.analysis.service.SegmentationAgentService;
 import com.brunobat.rucmemory.broadcast.model.AudioFormat;
 import com.brunobat.rucmemory.processing.model.FileState;
 import com.brunobat.rucmemory.processing.model.Stage;
@@ -48,6 +55,9 @@ class FileProcessingServiceTranscribeTest {
     @InjectMock
     SpeechToTextService speechToText;
 
+    @InjectMock
+    SegmentationAgentService segmentation;
+
     @Inject
     RunService runService;
 
@@ -56,6 +66,16 @@ class FileProcessingServiceTranscribeTest {
 
     @TempDir
     Path tmp;
+
+    @BeforeEach
+    void laterStagesSucceed() {
+        when(segmentation.segment(any(), anyLong(), any())).thenReturn(new SegmentPlan(
+                List.of(new PlannedSegment(0, 15, BlockType.PROGRAM, true, true))));
+    }
+
+    private static void assertTranscribed(FileState state) {
+        assertTrue(state.stage().compareTo(Stage.TRANSCRIBED) >= 0, state.toString());
+    }
 
     private Path input() throws IOException {
         return Files.createDirectories(tmp.resolve("in"));
@@ -82,7 +102,7 @@ class FileProcessingServiceTranscribeTest {
         Path dir = fileDir("2004/20040316000011");
         assertEquals(THREE_PIECES, repository.readTranscript(dir).orElseThrow());
         FileState state = repository.readState(dir).orElseThrow();
-        assertEquals(Stage.TRANSCRIBED, state.stage());
+        assertTranscribed(state);
         assertEquals(AudioFormat.MP3, state.detectedFormat());
         assertNull(state.lastError());
     }
@@ -101,7 +121,7 @@ class FileProcessingServiceTranscribeTest {
         FileState failed = repository.readState(fileDir("20040316000011")).orElseThrow();
         assertEquals(Status.FAILED, failed.status());
         assertEquals(Step.TRANSCRIBE, failed.lastError().step());
-        assertEquals(Stage.TRANSCRIBED, repository.readState(fileDir("20040316010011")).orElseThrow().stage());
+        assertTranscribed(repository.readState(fileDir("20040316010011")).orElseThrow());
     }
 
     @Test
@@ -125,7 +145,7 @@ class FileProcessingServiceTranscribeTest {
         verify(speechToText, times(1)).transcribe(eq(first), any());
         verify(speechToText, times(2)).transcribe(eq(second), any());
         FileState retried = repository.readState(fileDir("20040316010011")).orElseThrow();
-        assertEquals(Stage.TRANSCRIBED, retried.stage());
+        assertTranscribed(retried);
         assertEquals(2, retried.attempts());
     }
 
@@ -143,6 +163,6 @@ class FileProcessingServiceTranscribeTest {
 
         assertEquals(List.of(), result.failed());
         verify(speechToText, never()).transcribe(any(), any());
-        assertEquals(Stage.TRANSCRIBED, repository.readState(dir).orElseThrow().stage());
+        assertTranscribed(repository.readState(dir).orElseThrow());
     }
 }
