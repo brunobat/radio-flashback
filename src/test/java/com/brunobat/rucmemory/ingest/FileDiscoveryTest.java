@@ -59,4 +59,40 @@ class FileDiscoveryTest {
                 result.skipped().stream().map(DiscoveryResult.Skipped::relativePath).toList());
         result.skipped().forEach(s -> assertEquals(DiscoveryResult.INVALID_NAME, s.reason()));
     }
+
+    @Test
+    void symlinkedRootIsWalked() throws IOException {
+        touch("tree/2004/20040316000011.wav");
+        Path link = Files.createSymbolicLink(input.resolve("root-link"), input.resolve("tree"));
+
+        DiscoveryResult result = new FileDiscovery().discover(link);
+
+        assertEquals(List.of(Path.of("2004/20040316000011.wav")),
+                result.broadcastFiles().stream().map(DiscoveredFile::relativePath).toList());
+    }
+
+    @Test
+    void symlinkedFoldersAreFollowedAndOrderedWithTheRest(@TempDir Path elsewhere) throws IOException {
+        touch("2004/20040316010011.wav");
+        Files.createDirectories(elsewhere.resolve("2003"));
+        Files.write(elsewhere.resolve("2003/20040316000011.wav"), new byte[] { 1 });
+        Files.createSymbolicLink(input.resolve("2003"), elsewhere.resolve("2003"));
+
+        DiscoveryResult result = new FileDiscovery().discover(input);
+
+        assertEquals(List.of(Path.of("2003/20040316000011.wav"), Path.of("2004/20040316010011.wav")),
+                result.broadcastFiles().stream().map(DiscoveredFile::relativePath).toList());
+    }
+
+    @Test
+    void linkLoopIsReportedOnceAndWalkCompletes() throws IOException {
+        touch("a/20040316000011.wav");
+        Files.createSymbolicLink(input.resolve("a/back"), input);
+
+        DiscoveryResult result = new FileDiscovery().discover(input);
+
+        assertEquals(1, result.broadcastFiles().size());
+        assertEquals(List.of(new DiscoveryResult.Skipped(Path.of("a/back"), FileDiscovery.LINK_LOOP)),
+                result.skipped());
+    }
 }
