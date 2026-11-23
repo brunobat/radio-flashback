@@ -11,6 +11,7 @@ import jakarta.inject.Inject;
 import com.brunobat.rucmemory.broadcast.model.DiscoveredFile;
 import com.brunobat.rucmemory.broadcast.model.DiscoveryResult;
 import com.brunobat.rucmemory.broadcast.service.FileDiscoveryService;
+import com.brunobat.rucmemory.catalog.service.CsvExportService;
 import com.brunobat.rucmemory.processing.model.FileOutcome;
 import com.brunobat.rucmemory.processing.model.OutputLayout;
 import com.brunobat.rucmemory.processing.service.FileProcessingService;
@@ -28,6 +29,9 @@ public class RunService {
 
     @Inject
     FileProcessingService fileProcessing;
+
+    @Inject
+    CsvExportService csvExport;
 
     public RunResult run(Path inputRoot, Path outputRoot) {
         if (!Files.isDirectory(inputRoot)) {
@@ -52,7 +56,10 @@ public class RunService {
                 }
             }
         }
-        return new RunResult(processed, alreadyDone, discovered.skipped(), List.copyOf(failed));
+        // regenerated from everything analysed so far, including files finished by earlier runs
+        int exported = csvExport.export(layout);
+        return new RunResult(processed, alreadyDone, discovered.skipped(), List.copyOf(failed), exported,
+                layout.csvDir());
     }
 
     private FileOutcome process(DiscoveredFile file, OutputLayout layout) {

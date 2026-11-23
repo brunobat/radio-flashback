@@ -14,7 +14,7 @@ import com.brunobat.rucmemory.broadcast.model.DiscoveryResult;
  * @param failed files that failed during this run, with the reason
  */
 public record RunResult(int processed, int alreadyDone, List<DiscoveryResult.Skipped> skipped,
-        List<FailedFile> failed) {
+        List<FailedFile> failed, int exportedRows, Path csvDir) {
 
     /** Inputs skipped because their name is not a broadcast file name. */
     public long skippedInvalidName() {

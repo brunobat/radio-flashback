@@ -66,6 +66,7 @@ public class IngestCommand implements Callable<Integer> {
                 result.failed().size());
         result.skipped().forEach(s -> out.printf("skipped: %s (%s)%n", s.relativePath(), s.reason()));
         result.failed().forEach(f -> out.printf("failed: %s (%s)%n", f.relativePath(), f.reason()));
+        out.printf("exported: %d rows to %s%n", result.exportedRows(), result.csvDir());
         out.flush();
     }
 }
