@@ -70,6 +70,7 @@ public class FileProcessingService {
         FileState state = repository.readState(dir)
                 .orElseGet(() -> FileState.pending(file.relativePath().toString(), file.name().fileName(),
                         Instant.now()));
+        state = reconcile(file, dir, state);
         if (state.status() == Status.DONE) {
             return FileOutcome.alreadyDone();
         }
@@ -96,6 +97,47 @@ public class FileProcessingService {
             repository.writeState(dir, state.failed(step, reason, Instant.now()));
             return FileOutcome.failed(reason);
         }
+    }
+
+    /**
+     * Steps the file back when outputs of stages it has completed were removed, for example deleted by hand to have
+     * the segmentation and analysis redone. Outputs built on a removed one are removed too, since they no longer
+     * match it.
+     */
+    private FileState reconcile(DiscoveredFile file, Path dir, FileState state) {
+        Stage supported = supportedStage(dir, state.stage());
+        if (supported == state.stage()) {
+            return state;
+        }
+        if (supported.compareTo(Stage.TRANSCRIBED) < 0) {
+            repository.deleteSegments(dir);
+        }
+        if (supported.compareTo(Stage.SEGMENTED) < 0) {
+            repository.deleteAnalysis(dir);
+        }
+        LOG.infof("%s: outputs after stage %s are missing and will be redone", file.relativePath(), supported);
+        FileState reopened = state.reopened(supported, Instant.now());
+        repository.writeState(dir, reopened);
+        return reopened;
+    }
+
+    /** The last stage, up to the recorded one, whose outputs are all on disk. */
+    private Stage supportedStage(Path dir, Stage recorded) {
+        if (recorded == Stage.PENDING || !repository.hasTranscript(dir)) {
+            return Stage.PENDING;
+        }
+        if (recorded == Stage.TRANSCRIBED) {
+            return Stage.TRANSCRIBED;
+        }
+        Optional<SegmentPlan> plan = repository.readSegments(dir);
+        if (plan.isEmpty()) {
+            return Stage.TRANSCRIBED;
+        }
+        if (recorded == Stage.SEGMENTED) {
+            return Stage.SEGMENTED;
+        }
+        int analysed = repository.readAnalysis(dir).map(a -> a.segments().size()).orElse(0);
+        return analysed >= plan.get().segments().size() ? Stage.ANALYZED : Stage.SEGMENTED;
     }
 
     private FileState transcribe(DiscoveredFile file, Path dir, FileState state) throws Exception {

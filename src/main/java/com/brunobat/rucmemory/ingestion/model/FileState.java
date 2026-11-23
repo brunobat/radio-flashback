@@ -38,6 +38,12 @@ public record FileState(String sourceFile, String originalFilename, AudioFormat 
                 new FileError(step, message, now), attempts, now);
     }
 
+    /** Back to an earlier stage, because the outputs of the later ones are no longer on disk. */
+    public FileState reopened(Stage resumeAfter, Instant now) {
+        return new FileState(sourceFile, originalFilename, detectedFormat, resumeAfter, Status.IN_PROGRESS, null,
+                attempts, now);
+    }
+
     public FileState started(Instant now) {
         return new FileState(sourceFile, originalFilename, detectedFormat, stage, Status.IN_PROGRESS, lastError,
                 attempts + 1, now);

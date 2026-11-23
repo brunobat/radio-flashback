@@ -56,6 +56,18 @@ public class FileStateRepository {
         write(fileDir.resolve(TRANSCRIPT), transcript);
     }
 
+    public boolean hasTranscript(Path fileDir) {
+        return Files.isRegularFile(fileDir.resolve(TRANSCRIPT));
+    }
+
+    public void deleteSegments(Path fileDir) {
+        delete(fileDir.resolve(SEGMENTS));
+    }
+
+    public void deleteAnalysis(Path fileDir) {
+        delete(fileDir.resolve(ANALYSIS));
+    }
+
     public Optional<SegmentPlan> readSegments(Path fileDir) {
         return read(fileDir.resolve(SEGMENTS), SegmentPlan.class);
     }
@@ -70,6 +82,14 @@ public class FileStateRepository {
 
     public void writeAnalysis(Path fileDir, FileAnalysis analysis) {
         write(fileDir.resolve(ANALYSIS), analysis);
+    }
+
+    private static void delete(Path file) {
+        try {
+            Files.deleteIfExists(file);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot delete " + file, e);
+        }
     }
 
     <T> Optional<T> read(Path file, Class<T> type) {

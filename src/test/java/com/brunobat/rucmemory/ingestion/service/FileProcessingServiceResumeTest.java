@@ -2,6 +2,7 @@ package com.brunobat.rucmemory.ingestion.service;
 
 import static com.brunobat.rucmemory.analysis.model.BlockType.PROGRAM;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -143,5 +144,101 @@ class FileProcessingServiceResumeTest {
         verify(speechToText, never()).transcribe(any(), any());
         verify(segmentation, never()).segment(any(), anyLong(), any());
         assertEquals(Status.DONE, repository.readState(dir).orElseThrow().status());
+    }
+
+    /** One analysed hour with two programs, as left by a successful run. */
+    private Path finishedHour() throws Exception {
+        Path in = Files.createDirectories(tmp.resolve("in"));
+        Files.write(in.resolve("20040316000011.wav"), MP3);
+        when(speechToText.transcribe(any(), any())).thenReturn(new Transcript("pt", List.of(
+                new TranscriptPiece(0, 60, "Primeiro programa."),
+                new TranscriptPiece(1800, 1860, "Segundo programa."))));
+        when(segmentation.segment(any(), anyLong(), any())).thenReturn(new SegmentPlan(List.of(
+                new PlannedSegment(0, 1800, PROGRAM, true, false),
+                new PlannedSegment(1800, 3600, PROGRAM, false, true))));
+        when(analysis.analyse(any(), any(), any(), any())).thenReturn(
+                new AnalysisReply("Fora de Órbita", "", List.of(), "", "MISC", "", List.of(), "", false, ""));
+        runService.run(in, tmp.resolve("out"));
+        clearInvocations(speechToText, segmentation, analysis);
+        return in;
+    }
+
+    private Path hourDir() {
+        return tmp.resolve("out/files/20040316000011");
+    }
+
+    @Test
+    void deletingSegmentsAndAnalysisRedoesThemWithoutTranscribing() throws Exception {
+        Path in = finishedHour();
+        Files.delete(hourDir().resolve("segments.json"));
+        Files.delete(hourDir().resolve("analysis.json"));
+
+        RunResult result = runService.run(in, tmp.resolve("out"));
+
+        assertEquals(1, result.processed());
+        assertEquals(0, result.alreadyDone());
+        verify(speechToText, never()).transcribe(any(), any());
+        verify(segmentation, times(1)).segment(any(), anyLong(), any());
+        verify(analysis, times(2)).analyse(any(), any(), any(), any());
+        assertEquals(Status.DONE, repository.readState(hourDir()).orElseThrow().status());
+        assertEquals(2, result.exportedRows());
+        String programs = Files.readString(tmp.resolve("out/csv/programs.csv"));
+        assertTrue(programs.contains("20040316000011-01;20040316000011.wav;PROGRAM;"), programs);
+    }
+
+    @Test
+    void deletingSegmentsAlsoDropsTheAnalysesBuiltOnThem() throws Exception {
+        Path in = finishedHour();
+        Files.delete(hourDir().resolve("segments.json"));
+
+        runService.run(in, tmp.resolve("out"));
+
+        verify(segmentation, times(1)).segment(any(), anyLong(), any());
+        verify(analysis, times(2)).analyse(any(), any(), any(), any());
+    }
+
+    @Test
+    void deletingOnlyTheAnalysisRedoesOnlyTheAnalysis() throws Exception {
+        Path in = finishedHour();
+        Files.delete(hourDir().resolve("analysis.json"));
+
+        runService.run(in, tmp.resolve("out"));
+
+        verify(speechToText, never()).transcribe(any(), any());
+        verify(segmentation, never()).segment(any(), anyLong(), any());
+        verify(analysis, times(2)).analyse(any(), any(), any(), any());
+        assertEquals(Status.DONE, repository.readState(hourDir()).orElseThrow().status());
+    }
+
+    @Test
+    void deletingTheTranscriptRedoesEverything() throws Exception {
+        Path in = finishedHour();
+        Files.delete(hourDir().resolve("transcript.json"));
+
+        runService.run(in, tmp.resolve("out"));
+
+        verify(speechToText, times(1)).transcribe(any(), any());
+        verify(segmentation, times(1)).segment(any(), anyLong(), any());
+        assertEquals(Status.DONE, repository.readState(hourDir()).orElseThrow().status());
+    }
+
+    @Test
+    void fileRecordedAsSegmentedWithoutAPlanIsSegmentedAgain() throws Exception {
+        Path in = Files.createDirectories(tmp.resolve("in"));
+        Files.write(in.resolve("20040316000011.wav"), MP3);
+        repository.writeState(hourDir(), FileState.pending("20040316000011.wav", "20040316000011.wav", Instant.now())
+                .completed(Stage.SEGMENTED, Instant.now()));
+        repository.writeTranscript(hourDir(), new Transcript("pt", List.of(new TranscriptPiece(0, 60, "Programa."))));
+        when(segmentation.segment(any(), anyLong(), any()))
+                .thenReturn(new SegmentPlan(List.of(new PlannedSegment(0, 3600, PROGRAM, true, true))));
+        when(analysis.analyse(any(), any(), any(), any()))
+                .thenReturn(new AnalysisReply("", "", List.of(), "", "MISC", "", List.of(), "", false, ""));
+
+        RunResult result = runService.run(in, tmp.resolve("out"));
+
+        assertEquals(List.of(), result.failed());
+        verify(speechToText, never()).transcribe(any(), any());
+        verify(segmentation, times(1)).segment(any(), anyLong(), any());
+        assertEquals(Status.DONE, repository.readState(hourDir()).orElseThrow().status());
     }
 }
