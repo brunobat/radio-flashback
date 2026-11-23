@@ -33,13 +33,27 @@ public class RunService {
     @Inject
     CsvExportService csvExport;
 
+    @Inject
+    RunLockService runLock;
+
+    /**
+     * Processes every broadcast file under {@code inputRoot}, then regenerates the CSVs.
+     *
+     * @throws InvalidRunRequestException when the input root is unusable
+     * @throws com.brunobat.rucmemory.run.model.RunInProgressException when another run holds the output root
+     */
     public RunResult run(Path inputRoot, Path outputRoot) {
-        if (!Files.isDirectory(inputRoot)) {
-            throw new InvalidRunRequestException("Input root is not a directory: " + inputRoot);
+        validate(inputRoot);
+        try (RunLockService.Lock lock = runLock.acquire(outputRoot)) {
+            return runHoldingLock(inputRoot, outputRoot);
         }
-        if (!Files.isReadable(inputRoot) || !Files.isExecutable(inputRoot)) {
-            throw new InvalidRunRequestException("Input root is not readable: " + inputRoot);
-        }
+    }
+
+    /**
+     * Same as {@link #run(Path, Path)} for a caller that already holds the output root's lock and releases it after.
+     */
+    public RunResult runHoldingLock(Path inputRoot, Path outputRoot) {
+        validate(inputRoot);
         OutputLayout layout = new OutputLayout(outputRoot);
         DiscoveryResult discovered = fileDiscovery.discover(inputRoot, outputRoot);
         int processed = 0;
@@ -60,6 +74,16 @@ public class RunService {
         int exported = csvExport.export(layout);
         return new RunResult(processed, alreadyDone, discovered.skipped(), List.copyOf(failed), exported,
                 layout.csvDir());
+    }
+
+    /** Checked before taking the lock, so a mistyped input never creates or locks an output folder. */
+    public void validate(Path inputRoot) {
+        if (!Files.isDirectory(inputRoot)) {
+            throw new InvalidRunRequestException("Input root is not a directory: " + inputRoot);
+        }
+        if (!Files.isReadable(inputRoot) || !Files.isExecutable(inputRoot)) {
+            throw new InvalidRunRequestException("Input root is not readable: " + inputRoot);
+        }
     }
 
     private FileOutcome process(DiscoveredFile file, OutputLayout layout) {
