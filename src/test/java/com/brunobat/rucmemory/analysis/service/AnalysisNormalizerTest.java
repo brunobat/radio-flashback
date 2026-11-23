@@ -42,6 +42,25 @@ class AnalysisNormalizerTest {
     }
 
     @Test
+    void singleGuestsWithSeparatorsInTheirNameStayWhole() {
+        SegmentAnalysis a = AnalysisNormalizer.normalize(reply("INTERVIEW", null, List.of("Ernesto Melo e Castro",
+                "Pedro Gomes, presidente da AAC", "Sophia de Mello Breyner Andresen"), null, "", false, ""));
+
+        assertEquals(List.of("Ernesto Melo e Castro", "Pedro Gomes, presidente da AAC",
+                "Sophia de Mello Breyner Andresen"), a.guests());
+    }
+
+    @Test
+    void severalPeopleInOneEntryAreSplitWhenEveryPartIsAName() {
+        assertEquals(List.of("Ana", "Rui"), AnalysisNormalizer.people("Ana e Rui").toList());
+        assertEquals(List.of("José Mário Branco", "Sérgio Godinho"),
+                AnalysisNormalizer.people("José Mário Branco & Sérgio Godinho").toList());
+        assertEquals(List.of("Maria de Lurdes Pintasilgo", "Rui Costa"),
+                AnalysisNormalizer.people("Maria de Lurdes Pintasilgo; Rui Costa").toList());
+        assertEquals(List.of("Rui Costa e amigos"), AnalysisNormalizer.people("Rui Costa e amigos").toList());
+    }
+
+    @Test
     void categoryMustBeOneOfTheFive() {
         assertEquals(ProgramType.SPORT,
                 AnalysisNormalizer.normalize(reply(" sport ", null, null, null, null, false, null)).category());

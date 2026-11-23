@@ -28,8 +28,9 @@ public interface AnalysisAgentService {
             Fill in these fields:
             - programName: the name of the show as announced; empty if it is never mentioned.
             - author: the host or author of the show; empty if never mentioned.
-            - guests: the guests, one person per list entry; never put several people in one entry. Empty list if \
-            there are none.
+            - guests: the guests, one person per list entry; never put several people in one entry. A compound \
+            surname joined by "e", such as Ernesto Melo e Castro, belongs to one person. Write only the name, \
+            without a role or title. Empty list if there are none.
             - soundTechnician: the sound technician; empty if never mentioned.
             - category: exactly one of MUSIC, INTERVIEW, NEWS, SPORT, MISC.
             - musicGenre: only when the category is MUSIC, the dominant music genre, inferred from what is said on \

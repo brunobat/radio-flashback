@@ -19,7 +19,7 @@ import com.brunobat.rucmemory.catalog.model.ProgramType;
  */
 public final class AnalysisNormalizer {
 
-    /** Separators a model may still use to put several people in one guest entry. */
+    /** Separators a model may still use to put several people in one guest entry; see {@link #people}. */
     private static final Pattern GUEST_SEPARATOR = Pattern.compile("\\s*[,;]\\s*|\\s+(?:e|and|&)\\s+");
 
     private static final Set<ProgramType> WITH_CONTENTS = Set.of(ProgramType.NEWS, ProgramType.INTERVIEW);
@@ -60,9 +60,29 @@ public final class AnalysisNormalizer {
 
     private static List<String> guests(List<String> guests) {
         LinkedHashSet<String> names = new LinkedHashSet<>();
-        texts(guests).flatMap(GUEST_SEPARATOR::splitAsStream).map(String::strip).filter(s -> !s.isEmpty())
-                .forEach(names::add);
+        texts(guests).flatMap(AnalysisNormalizer::people).forEach(names::add);
         return List.copyOf(names);
+    }
+
+    /**
+     * Splits an entry that still lists several people, such as {@code "Pedro Gomes e Maria Reis"}. The entry is kept
+     * whole unless every part looks like a person's name, so a compound surname ({@code "Ernesto Melo e Castro"}) or
+     * a name followed by a role ({@code "Pedro Gomes, presidente da AAC"}) stays one guest.
+     */
+    static Stream<String> people(String entry) {
+        List<String> parts = GUEST_SEPARATOR.splitAsStream(entry).map(String::strip).filter(p -> !p.isEmpty())
+                .toList();
+        if (parts.size() < 2 || !parts.stream().allMatch(AnalysisNormalizer::startsCapitalised)) {
+            return Stream.of(entry);
+        }
+        // mixing a full name with a single word is how compound surnames look once split, so it is not split
+        boolean allFullNames = parts.stream().allMatch(p -> p.contains(" "));
+        boolean allSingleNames = parts.stream().noneMatch(p -> p.contains(" "));
+        return allFullNames || allSingleNames ? parts.stream() : Stream.of(entry);
+    }
+
+    private static boolean startsCapitalised(String part) {
+        return Character.isUpperCase(part.codePointAt(0));
     }
 
     private static Stream<String> texts(List<String> values) {
