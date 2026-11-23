@@ -26,7 +26,7 @@ import tools.jackson.databind.json.JsonMapper;
 @ApplicationScoped
 public class FileStateRepository {
 
-    static final String STATE = "state.json";
+    public static final String STATE_FILE = "state.json";
     static final String TRANSCRIPT = "transcript.json";
     static final String SEGMENTS = "segments.json";
     static final String ANALYSIS = "analysis.json";
@@ -41,11 +41,11 @@ public class FileStateRepository {
     }
 
     public Optional<FileState> readState(Path fileDir) {
-        return read(fileDir.resolve(STATE), FileState.class);
+        return read(fileDir.resolve(STATE_FILE), FileState.class);
     }
 
     public void writeState(Path fileDir, FileState state) {
-        write(fileDir.resolve(STATE), state);
+        write(fileDir.resolve(STATE_FILE), state);
     }
 
     public Optional<Transcript> readTranscript(Path fileDir) {

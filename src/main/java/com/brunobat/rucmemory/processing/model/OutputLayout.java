@@ -12,8 +12,13 @@ public record OutputLayout(Path outputRoot) {
 
     public Path fileDir(DiscoveredFile file) {
         Path parent = file.relativePath().getParent();
-        Path files = outputRoot.resolve("files");
+        Path files = filesDir();
         return (parent == null ? files : files.resolve(parent)).resolve(file.name().baseName());
+    }
+
+    /** Root of the per-file folders, mirroring the input tree. */
+    public Path filesDir() {
+        return outputRoot.resolve("files");
     }
 
     public Path csvDir() {
