@@ -16,6 +16,7 @@ import com.brunobat.rucmemory.processing.model.FileOutcome;
 import com.brunobat.rucmemory.processing.model.OutputLayout;
 import com.brunobat.rucmemory.processing.service.FileProcessingService;
 import com.brunobat.rucmemory.run.model.InvalidRunRequestException;
+import com.brunobat.rucmemory.run.model.RunProgress;
 import com.brunobat.rucmemory.run.model.RunResult;
 
 /**
@@ -45,22 +46,26 @@ public class RunService {
     public RunResult run(Path inputRoot, Path outputRoot) {
         validate(inputRoot);
         try (RunLockService.Lock lock = runLock.acquire(outputRoot)) {
-            return runHoldingLock(inputRoot, outputRoot);
+            return runHoldingLock(inputRoot, outputRoot, RunProgress.NONE);
         }
     }
 
     /**
-     * Same as {@link #run(Path, Path)} for a caller that already holds the output root's lock and releases it after.
+     * Same as {@link #run(Path, Path)} for a caller that already holds the output root's lock and releases it after,
+     * reporting each step to {@code progress}.
      */
-    public RunResult runHoldingLock(Path inputRoot, Path outputRoot) {
+    public RunResult runHoldingLock(Path inputRoot, Path outputRoot, RunProgress progress) {
         validate(inputRoot);
         OutputLayout layout = new OutputLayout(outputRoot);
         DiscoveryResult discovered = fileDiscovery.discover(inputRoot, outputRoot);
+        progress.discovered(discovered);
         int processed = 0;
         int alreadyDone = 0;
         List<RunResult.FailedFile> failed = new ArrayList<>();
         for (DiscoveredFile file : discovered.broadcastFiles()) {
+            progress.fileStarted(file.relativePath());
             FileOutcome outcome = process(file, layout);
+            progress.fileFinished(file.relativePath(), outcome);
             switch (outcome.kind()) {
                 case ALREADY_DONE -> alreadyDone++;
                 case PROCESSED -> processed++;
