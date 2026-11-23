@@ -132,7 +132,7 @@ public class FileProcessingService {
         String text = TranscriptFormatter.timeCoded(transcript.pieces());
         return LlmRetry.call(config.llm().maxRetries(), "segmentation",
                 () -> SegmentPlanValidator.validate(segmentation.segment(file.name().fileName(), duration, text),
-                        duration));
+                        transcript));
     }
 
     private FileState analyse(DiscoveredFile file, Path dir, FileState state) {
