@@ -5,15 +5,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import java.io.IOException;
-import java.nio.channels.FileChannel;
-import java.nio.channels.FileLock;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+
+import com.brunobat.rucmemory.run.service.RunLockService;
 
 import io.quarkus.test.junit.main.LaunchResult;
 import io.quarkus.test.junit.main.QuarkusMainLauncher;
@@ -113,8 +112,7 @@ class IngestCommandTest {
     void runAlreadyHoldingTheOutputExitsWithTwo(QuarkusMainLauncher launcher) throws IOException {
         Path input = Files.createDirectories(tmp.resolve("in"));
         Path output = Files.createDirectories(tmp.resolve("out"));
-        try (FileChannel channel = FileChannel.open(output.resolve(".lock"), StandardOpenOption.CREATE,
-                StandardOpenOption.WRITE); FileLock held = channel.lock()) {
+        try (RunLockService.Lock held = new RunLockService().acquire(output)) {
 
             LaunchResult result = launcher.launch("ingest", "--input", input.toString(), "--output", output.toString());
 

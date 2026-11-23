@@ -11,6 +11,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Instant;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 import jakarta.enterprise.context.ApplicationScoped;
 
@@ -35,31 +37,47 @@ public class RunLockService {
     }
 
     /**
+     * Output roots locked by this process, keyed by the real path of their lock file, with the owner description.
+     * Shared by every instance: on POSIX systems closing any channel on a locked file drops every lock this process
+     * holds on it, so a second attempt from this process must be refused here, without opening the file at all.
+     */
+    private static final ConcurrentMap<Path, String> HELD_BY_THIS_PROCESS = new ConcurrentHashMap<>();
+
+    /**
      * @throws RunInProgressException when a live run holds the lock on this output root
      */
     public Lock acquire(Path outputRoot) {
-        Path file = new OutputLayout(outputRoot).lockFile();
-        FileChannel channel = null;
+        Path file;
         try {
             Files.createDirectories(outputRoot);
+            file = new OutputLayout(outputRoot.toRealPath()).lockFile();
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot create " + outputRoot, e);
+        }
+        String owner = "pid=" + ProcessHandle.current().pid() + " started=" + Instant.now();
+        String holder = HELD_BY_THIS_PROCESS.putIfAbsent(file, owner);
+        if (holder != null) {
+            throw inProgress(outputRoot, holder);
+        }
+        FileChannel channel = null;
+        try {
             channel = FileChannel.open(file, StandardOpenOption.CREATE, StandardOpenOption.READ,
                     StandardOpenOption.WRITE);
             FileLock lock;
             try {
                 lock = channel.tryLock();
             } catch (OverlappingFileLockException e) {
-                // held by another run inside this process
+                // locked in this process by something other than this service
                 lock = null;
             }
             if (lock == null) {
-                String owner = owner(channel);
+                String other = owner(channel);
                 channel.close();
-                throw new RunInProgressException("Another run is in progress on " + outputRoot
-                        + (owner.isEmpty() ? "" : " (" + owner + ")"));
+                HELD_BY_THIS_PROCESS.remove(file);
+                throw inProgress(outputRoot, other);
             }
             channel.truncate(0);
-            channel.write(ByteBuffer.wrap(("pid=" + ProcessHandle.current().pid() + " started=" + Instant.now())
-                    .getBytes(StandardCharsets.UTF_8)), 0);
+            channel.write(ByteBuffer.wrap(owner.getBytes(StandardCharsets.UTF_8)), 0);
             channel.force(false);
             FileChannel held = channel;
             FileLock heldLock = lock;
@@ -68,12 +86,20 @@ public class RunLockService {
                     heldLock.release();
                 } catch (IOException e) {
                     throw new UncheckedIOException("Cannot release " + file, e);
+                } finally {
+                    HELD_BY_THIS_PROCESS.remove(file);
                 }
             };
         } catch (IOException e) {
             closeQuietly(channel);
+            HELD_BY_THIS_PROCESS.remove(file);
             throw new UncheckedIOException("Cannot lock " + file, e);
         }
+    }
+
+    private static RunInProgressException inProgress(Path outputRoot, String owner) {
+        return new RunInProgressException("Another run is in progress on " + outputRoot
+                + (owner.isEmpty() ? "" : " (" + owner + ")"));
     }
 
     private static String owner(FileChannel channel) {
