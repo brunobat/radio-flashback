@@ -5,8 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import java.io.IOException;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
 
 import org.junit.jupiter.api.Test;
@@ -104,5 +107,20 @@ class IngestCommandTest {
         assertEquals(1, result.exitCode(), result.getErrorOutput());
         assertTrue(result.getOutput().contains("failed: 20040316000011.wav (unsupported or unreadable audio)"),
                 result.getOutput());
+    }
+
+    @Test
+    void runAlreadyHoldingTheOutputExitsWithTwo(QuarkusMainLauncher launcher) throws IOException {
+        Path input = Files.createDirectories(tmp.resolve("in"));
+        Path output = Files.createDirectories(tmp.resolve("out"));
+        try (FileChannel channel = FileChannel.open(output.resolve(".lock"), StandardOpenOption.CREATE,
+                StandardOpenOption.WRITE); FileLock held = channel.lock()) {
+
+            LaunchResult result = launcher.launch("ingest", "--input", input.toString(), "--output", output.toString());
+
+            assertEquals(2, result.exitCode());
+            assertTrue(result.getErrorOutput().contains("Another run is in progress on " + output),
+                    result.getErrorOutput());
+        }
     }
 }
