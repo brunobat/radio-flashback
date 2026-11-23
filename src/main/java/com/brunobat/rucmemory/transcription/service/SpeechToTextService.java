@@ -2,7 +2,7 @@ package com.brunobat.rucmemory.transcription.service;
 
 import java.nio.file.Path;
 
-import com.brunobat.rucmemory.broadcast.model.AudioFormat;
+import com.brunobat.rucmemory.ingestion.model.AudioFormat;
 import com.brunobat.rucmemory.transcription.model.Transcript;
 import com.brunobat.rucmemory.transcription.model.TranscriptionException;
 

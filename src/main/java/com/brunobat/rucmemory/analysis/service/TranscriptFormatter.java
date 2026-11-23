@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
 
-import com.brunobat.rucmemory.broadcast.model.BroadcastFileName;
+import com.brunobat.rucmemory.ingestion.model.BroadcastFileName;
 import com.brunobat.rucmemory.transcription.model.Transcript;
 import com.brunobat.rucmemory.transcription.model.TranscriptPiece;
 

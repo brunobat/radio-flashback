@@ -7,7 +7,7 @@ import java.util.Map;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Alternative;
 
-import com.brunobat.rucmemory.broadcast.model.AudioFormat;
+import com.brunobat.rucmemory.ingestion.model.AudioFormat;
 import com.brunobat.rucmemory.transcription.model.Transcript;
 import com.brunobat.rucmemory.transcription.model.TranscriptPiece;
 import com.brunobat.rucmemory.transcription.model.TranscriptionException;

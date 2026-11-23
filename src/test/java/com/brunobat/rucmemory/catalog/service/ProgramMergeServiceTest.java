@@ -14,10 +14,10 @@ import org.junit.jupiter.api.Test;
 import com.brunobat.rucmemory.analysis.model.BlockType;
 import com.brunobat.rucmemory.analysis.model.PlannedSegment;
 import com.brunobat.rucmemory.analysis.model.SegmentAnalysis;
-import com.brunobat.rucmemory.broadcast.model.BroadcastFileName;
 import com.brunobat.rucmemory.catalog.model.FilePrograms;
 import com.brunobat.rucmemory.catalog.model.ProgramRecord;
 import com.brunobat.rucmemory.catalog.model.ProgramType;
+import com.brunobat.rucmemory.ingestion.model.BroadcastFileName;
 
 class ProgramMergeServiceTest {
 

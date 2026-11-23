@@ -2,7 +2,7 @@ package com.brunobat.rucmemory.catalog.model;
 
 import java.util.List;
 
-import com.brunobat.rucmemory.broadcast.model.BroadcastFileName;
+import com.brunobat.rucmemory.ingestion.model.BroadcastFileName;
 
 /**
  * The catalogue rows of one analysed hour file, in segment order, with what is known about its edges.

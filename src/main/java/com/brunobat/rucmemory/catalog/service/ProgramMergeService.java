@@ -13,10 +13,10 @@ import jakarta.inject.Inject;
 
 import com.brunobat.rucmemory.analysis.model.BlockType;
 import com.brunobat.rucmemory.analysis.service.AnalysisAgentService;
-import com.brunobat.rucmemory.broadcast.model.BroadcastFileName;
 import com.brunobat.rucmemory.catalog.model.FilePrograms;
 import com.brunobat.rucmemory.catalog.model.ProgramRecord;
 import com.brunobat.rucmemory.config.RucConfig;
+import com.brunobat.rucmemory.ingestion.model.BroadcastFileName;
 
 /**
  * Joins a program cut by the hour boundary into one row: the last segment of a file and the first segment of the next

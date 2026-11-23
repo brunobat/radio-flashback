@@ -26,10 +26,10 @@ import com.brunobat.rucmemory.analysis.model.PlannedSegment;
 import com.brunobat.rucmemory.analysis.model.SegmentAnalysis;
 import com.brunobat.rucmemory.analysis.model.SegmentPlan;
 import com.brunobat.rucmemory.catalog.model.ProgramType;
-import com.brunobat.rucmemory.processing.model.FileState;
-import com.brunobat.rucmemory.processing.model.OutputLayout;
-import com.brunobat.rucmemory.processing.model.Stage;
-import com.brunobat.rucmemory.processing.repository.FileStateRepository;
+import com.brunobat.rucmemory.ingestion.model.FileState;
+import com.brunobat.rucmemory.ingestion.model.OutputLayout;
+import com.brunobat.rucmemory.ingestion.model.Stage;
+import com.brunobat.rucmemory.ingestion.repository.FileStateRepository;
 
 import tools.jackson.databind.json.JsonMapper;
 

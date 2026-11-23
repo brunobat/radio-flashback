@@ -8,9 +8,9 @@ import java.util.concurrent.Callable;
 import jakarta.inject.Inject;
 
 import com.brunobat.rucmemory.config.RucConfig;
-import com.brunobat.rucmemory.run.model.InvalidRunRequestException;
-import com.brunobat.rucmemory.run.model.RunResult;
-import com.brunobat.rucmemory.run.service.RunService;
+import com.brunobat.rucmemory.ingestion.model.InvalidRunRequestException;
+import com.brunobat.rucmemory.ingestion.model.RunResult;
+import com.brunobat.rucmemory.ingestion.service.RunService;
 
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Model.CommandSpec;

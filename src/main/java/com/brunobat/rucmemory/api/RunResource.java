@@ -9,19 +9,19 @@ import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
+import jakarta.ws.rs.core.Response;
 
 import org.eclipse.microprofile.context.ManagedExecutor;
 import org.jboss.logging.Logger;
 
 import com.brunobat.rucmemory.config.RucConfig;
-import com.brunobat.rucmemory.run.model.InvalidRunRequestException;
-import com.brunobat.rucmemory.run.model.RunInProgressException;
-import com.brunobat.rucmemory.run.model.RunResult;
-import com.brunobat.rucmemory.run.service.RunLockService;
-import com.brunobat.rucmemory.run.service.RunRegistryService;
-import com.brunobat.rucmemory.run.service.RunService;
+import com.brunobat.rucmemory.ingestion.model.InvalidRunRequestException;
+import com.brunobat.rucmemory.ingestion.model.RunInProgressException;
+import com.brunobat.rucmemory.ingestion.model.RunResult;
+import com.brunobat.rucmemory.ingestion.service.RunLockService;
+import com.brunobat.rucmemory.ingestion.service.RunRegistryService;
+import com.brunobat.rucmemory.ingestion.service.RunService;
 
 /**
  * Starts ingestion runs over the configured input and output roots and reports on them.

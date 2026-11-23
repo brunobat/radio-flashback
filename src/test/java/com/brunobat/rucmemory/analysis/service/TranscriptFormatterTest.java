@@ -6,7 +6,7 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
-import com.brunobat.rucmemory.broadcast.model.BroadcastFileName;
+import com.brunobat.rucmemory.ingestion.model.BroadcastFileName;
 import com.brunobat.rucmemory.transcription.model.Transcript;
 import com.brunobat.rucmemory.transcription.model.TranscriptPiece;
 

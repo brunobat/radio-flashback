@@ -10,12 +10,12 @@ import java.util.Set;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.PathParam;
-import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.Response.Status;
+import jakarta.ws.rs.core.Response;
 
 import com.brunobat.rucmemory.catalog.service.CsvExportService;
 import com.brunobat.rucmemory.config.RucConfig;
-import com.brunobat.rucmemory.processing.model.OutputLayout;
+import com.brunobat.rucmemory.ingestion.model.OutputLayout;
 
 /**
  * Serves the CSV files of the last export under the configured output root.

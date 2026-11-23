@@ -12,9 +12,9 @@ import java.util.List;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 
-import com.brunobat.rucmemory.broadcast.model.BroadcastFileName;
 import com.brunobat.rucmemory.catalog.model.ProgramRecord;
-import com.brunobat.rucmemory.processing.model.OutputLayout;
+import com.brunobat.rucmemory.ingestion.model.BroadcastFileName;
+import com.brunobat.rucmemory.ingestion.model.OutputLayout;
 
 /**
  * Regenerates {@code programs.csv}, {@code guests.csv} and {@code headlines.csv} from every analysed file under an

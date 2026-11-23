@@ -12,10 +12,10 @@ import jakarta.inject.Inject;
 
 import org.jboss.resteasy.reactive.client.api.ClientMultipartForm;
 
-import com.brunobat.rucmemory.broadcast.model.AudioFormat;
 import com.brunobat.rucmemory.client.whisper.WhisperClient;
-import com.brunobat.rucmemory.client.whisper.model.WhisperResponse;
+import com.brunobat.rucmemory.client.whisper.WhisperResponse;
 import com.brunobat.rucmemory.config.RucConfig;
+import com.brunobat.rucmemory.ingestion.model.AudioFormat;
 import com.brunobat.rucmemory.transcription.model.Transcript;
 import com.brunobat.rucmemory.transcription.model.TranscriptPiece;
 import com.brunobat.rucmemory.transcription.model.TranscriptionException;

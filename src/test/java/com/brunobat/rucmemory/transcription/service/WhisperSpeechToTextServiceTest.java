@@ -19,7 +19,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import com.brunobat.rucmemory.broadcast.model.AudioFormat;
+import com.brunobat.rucmemory.ingestion.model.AudioFormat;
 import com.brunobat.rucmemory.transcription.model.Transcript;
 import com.brunobat.rucmemory.transcription.model.TranscriptPiece;
 import com.brunobat.rucmemory.transcription.model.TranscriptionException;

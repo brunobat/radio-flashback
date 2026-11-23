@@ -8,8 +8,6 @@ import jakarta.ws.rs.core.MediaType;
 
 import org.jboss.resteasy.reactive.client.api.ClientMultipartForm;
 
-import com.brunobat.rucmemory.client.whisper.model.WhisperResponse;
-
 /**
  * OpenAI-compatible transcription endpoint, as exposed by faster-whisper-server and by whisper.cpp's server when
  * started with {@code --inference-path /v1/audio/transcriptions}.

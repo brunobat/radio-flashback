@@ -19,13 +19,13 @@ import com.brunobat.rucmemory.analysis.model.FileAnalysis;
 import com.brunobat.rucmemory.analysis.model.PlannedSegment;
 import com.brunobat.rucmemory.analysis.model.SegmentAnalysis;
 import com.brunobat.rucmemory.analysis.model.SegmentPlan;
-import com.brunobat.rucmemory.broadcast.model.BroadcastFileName;
 import com.brunobat.rucmemory.catalog.model.FilePrograms;
 import com.brunobat.rucmemory.catalog.model.ProgramRecord;
-import com.brunobat.rucmemory.processing.model.FileState;
-import com.brunobat.rucmemory.processing.model.OutputLayout;
-import com.brunobat.rucmemory.processing.model.Stage;
-import com.brunobat.rucmemory.processing.repository.FileStateRepository;
+import com.brunobat.rucmemory.ingestion.model.BroadcastFileName;
+import com.brunobat.rucmemory.ingestion.model.FileState;
+import com.brunobat.rucmemory.ingestion.model.OutputLayout;
+import com.brunobat.rucmemory.ingestion.model.Stage;
+import com.brunobat.rucmemory.ingestion.repository.FileStateRepository;
 
 /**
  * Builds the per-file catalogue rows from everything analysed so far under an output root, whether or not the source
