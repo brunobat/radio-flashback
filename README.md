@@ -1,78 +1,317 @@
 # ruc-memory
 
-This project uses Quarkus, the Supersonic Subatomic Java Framework.
+Catalogues the hourly broadcast recordings of Radio Universidade de Coimbra. For every file named
+`yyyyMMddHHmmss.wav` in a folder tree, it:
 
-If you want to learn more about Quarkus, please visit its website: <https://quarkus.io/>.
+1. transcribes the hour with a local Whisper service (speech is mostly European Portuguese);
+2. splits the hour into programs and station breaks (publicity, hour markers, jingles) with a local LLM;
+3. describes each program on its own: name, author, guests, sound technician, category, music genre, headlines,
+   summary, and whether what the host says about the date or time contradicts the file name;
+4. joins programs that run across consecutive hour files, and writes three CSV files.
 
-## Running the application in dev mode
+Each stage is saved to disk before the next one starts, so an interrupted or failed run continues where it stopped.
+Files are processed strictly one at a time, in file-name time order.
 
-You can run your application in dev mode that enables live coding using:
+Built with Quarkus 4.0.0.CR1, LangChain4j (Ollama) and Java 21.
 
-```shell script
-./mvnw quarkus:dev
+## Bootstrapping the project
+
+The project was created with the Quarkus CLI for 4.0.0.CR1:
+
+```shell
+quarkus create app com.brunobat:ruc-memory \
+    --platform-bom=io.quarkus.platform:quarkus-bom:4.0.0.CR1 \
+    --java=21 --no-code \
+    --extension=rest-jackson,rest-client-jackson,picocli,quarkus-langchain4j-ollama,arc
 ```
 
-> **_NOTE:_**  Quarkus now ships with a Dev UI, which is available in dev mode only at <http://localhost:8080/q/dev/>.
+Without the CLI, the Maven plugin does the same:
 
-## Packaging and running the application
-
-The application can be packaged using:
-
-```shell script
-./mvnw package
+```shell
+mvn io.quarkus.platform:quarkus-maven-plugin:4.0.0.CR1:create \
+    -DprojectGroupId=com.brunobat -DprojectArtifactId=ruc-memory \
+    -DplatformGroupId=io.quarkus.platform -DplatformArtifactId=quarkus-bom -DplatformVersion=4.0.0.CR1 \
+    -DjavaVersion=21 -DnoCode \
+    -Dextensions=rest-jackson,rest-client-jackson,picocli,quarkus-langchain4j-ollama,arc
 ```
 
-It produces the `quarkus-run.jar` file in the `target/quarkus-app/` directory.
-Be aware that it’s not an _über-jar_ as the dependencies are copied into the `target/quarkus-app/lib/` directory.
+The Maven form was run against this project: it selects exactly the five extensions in `pom.xml` and imports
+`quarkus-langchain4j-bom` next to `quarkus-bom`. Two test dependencies are added by hand afterwards:
+`io.quarkus:quarkus-junit-mockito` and `io.rest-assured:rest-assured`.
 
-The application is now runnable using `java -jar target/quarkus-app/quarkus-run.jar`.
+## Prerequisites
 
-If you want to build an _über-jar_, execute the following command:
+- Java 21. Maven comes with the wrapper (`./mvnw`).
+- A Whisper HTTP service and Ollama, both running locally, for real runs. The test suite needs neither.
 
-```shell script
-./mvnw package -Dquarkus.package.jar.type=uber-jar
+### Speech-to-text: a local Whisper service
+
+Transcription goes through the `SpeechToTextService` interface:
+
+```java
+package com.brunobat.rucmemory.transcription.service;
+
+public interface SpeechToTextService {
+    Transcript transcribe(Path audioFile, AudioFormat format) throws TranscriptionException;
+}
+// Transcript(String language, List<TranscriptPiece> pieces)
+// TranscriptPiece(double startSecond, double endSecond, String text)
 ```
 
-The application, packaged as an _über-jar_, is now runnable using `java -jar target/*-runner.jar`.
+The default implementation, `WhisperSpeechToTextService`, uploads the file as multipart to the OpenAI-compatible
+`POST {ruc.stt.url}/v1/audio/transcriptions`, with `response_format=verbose_json`,
+`timestamp_granularities[]=segment`, the language hint (`ruc.stt.language`, default `pt`) and, when set, the model
+name (`ruc.stt.model`). The upload is named `.mp3` or `.wav` after the format detected from the file content, so MP3
+data saved under a `.wav` name is decoded correctly. Two servers expose this endpoint:
 
-## Creating a native executable
+**faster-whisper server** (now published as *speaches*). It listens on port 8000 in the container; map it to 9000,
+the default of `ruc.stt.url`:
 
-You can create a native executable using:
-
-```shell script
-./mvnw package -Dnative
+```shell
+# CPU
+docker run -d --name whisper -p 9000:8000 ghcr.io/speaches-ai/speaches:latest-cpu
+# NVIDIA GPU (needs the NVIDIA container toolkit)
+docker run -d --name whisper --gpus all -p 9000:8000 ghcr.io/speaches-ai/speaches:latest-cuda
 ```
 
-Or, if you don't have GraalVM installed, you can run the native executable build in a container using:
+Mount a volume on the image's Hugging Face cache folder (see the image documentation) so downloaded models survive
+a container restart. Set the model in `application.properties`, for example `ruc.stt.model=Systran/faster-whisper-large-v3`. Recent
+versions download a model only when asked, for example with
+`curl -X POST http://localhost:9000/v1/models/Systran/faster-whisper-large-v3`; check the server's documentation for
+the version you run.
 
-```shell script
-./mvnw package -Dnative -Dquarkus.native.container-build=true
+**whisper.cpp server**, built from <https://github.com/ggml-org/whisper.cpp>, serving the same path:
+
+```shell
+./build/bin/whisper-server -m models/ggml-large-v3.bin --host 127.0.0.1 --port 9000 \
+    --inference-path /v1/audio/transcriptions
 ```
 
-You can then execute your native executable with: `./target/ruc-memory-1.0.0-SNAPSHOT-runner`
+It loads one model at start-up and ignores `ruc.stt.model`.
 
-If you want to learn more about building native executables, please consult <https://quarkus.io/guides/maven-tooling>.
+Which model to use:
 
-## Related Guides
+- `large-v3` gives the best Portuguese transcription. On a GPU it transcribes an hour in a few minutes.
+- `medium` is the practical choice on a CPU, where `large-v3` can take longer than the hour of audio itself;
+  `medium` is several times faster at a modest cost in accuracy.
+- Raise `ruc.stt.timeout` (default 30 minutes per file) on slow machines.
 
-- Hibernate ORM ([guide](https://quarkus.io/guides/hibernate-orm)): Define your persistent model with Hibernate ORM and Jakarta Persistence
-- Scheduler ([guide](https://quarkus.io/guides/scheduler)): Schedule jobs and tasks
-- JDBC Driver - PostgreSQL ([guide](https://quarkus.io/guides/datasource)): Connect to the PostgreSQL database via JDBC
-- REST Jackson ([guide](https://quarkus.io/guides/rest#json-serialisation)): Jackson serialization support for Quarkus REST. This extension is not compatible with the quarkus-resteasy extension, or any of the extensions that depend on it
-- LangChain4j OpenAI ([guide](https://docs.quarkiverse.io/quarkus-langchain4j/dev/index.html)): Provides the basic integration with LangChain4j
+What was verified: the request and response format were tested against an HTTP stub that answers like these servers
+(`WhisperSpeechToTextServiceTest`, plus a run of the packaged application). Neither server itself was run while this
+project was built, so do one real hour first (see [Manual verification](#manual-verification)).
 
-## Provided Code
+**Using another speech-to-text engine.** Write a CDI bean that implements `SpeechToTextService` and mark it as the
+selected alternative; nothing else changes:
 
-### Hibernate ORM
+```java
+@Alternative
+@Priority(1)
+@ApplicationScoped
+public class MyEngineSpeechToTextService implements SpeechToTextService {
+    @Override
+    public Transcript transcribe(Path audioFile, AudioFormat format) throws TranscriptionException {
+        // call the engine; return the pieces with their offsets in seconds from the start of the file
+    }
+}
+```
 
-Create your first JPA entity
+The end-to-end test does exactly this with `FakeSpeechToTextService`, enabled through a test profile.
 
-[Related guide section...](https://quarkus.io/guides/hibernate-orm)
+### LLM: Ollama
 
+```shell
+# CPU, or add --gpus all for an NVIDIA GPU
+docker run -d --name ollama -p 11434:11434 -v ollama:/root/.ollama ollama/ollama
+docker exec ollama ollama pull qwen2.5:14b
+```
 
+The model is set by `quarkus.langchain4j.ollama.chat-model.model-id` (default `qwen2.5:14b`). The segmentation agent
+reads the whole hour in one request: about 9,000–10,000 Portuguese words plus time codes, around 25,000 tokens. The
+context window is therefore set to 32,768 tokens:
 
-### REST
+```properties
+quarkus.langchain4j.ollama.chat-model.model-options.num-ctx=32768
+```
 
-Easily start your REST Web Services
+A model with a smaller window drops the end of the hour without any error, so choose one that supports at least
+32k tokens (the Qwen 2.5 family does). A 14B model at that context size needs roughly 16 GB of GPU memory; on smaller
+machines use `qwen2.5:7b`, which keeps the window but gives weaker segmentation and analysis. Requests time out after
+`quarkus.langchain4j.ollama.timeout` (10 minutes).
 
-[Related guide section...](https://quarkus.io/guides/getting-started-reactive#reactive-jax-rs-resources)
+## Building and testing
+
+```shell
+./mvnw verify
+```
+
+The tests replace speech-to-text and the LLM with mocks or fakes, so nothing needs to be running.
+
+## Running
+
+Package once, then use the two commands of the jar:
+
+```shell
+./mvnw package -DskipTests
+java -jar target/quarkus-app/quarkus-run.jar --help
+```
+
+### `ingest`: batch run
+
+```shell
+java -jar target/quarkus-app/quarkus-run.jar ingest --input /archive/ruc --output ./ruc-output
+```
+
+`--input` and `--output` default to `ruc.input-root` and `ruc.output-root`. The command processes every file, then
+regenerates the CSVs, and prints a summary such as:
+
+```
+processed: 3, already done: 120, skipped (invalid name): 2, skipped (other): 0, failed: 1
+skipped: notes.txt (invalid name)
+failed: 2004/03/17/20040317010000.wav (unsupported or unreadable audio)
+exported: 412 rows to ruc-output/csv
+```
+
+Exit codes:
+
+| Code | Meaning |
+|---|---|
+| `0` | No file failed |
+| `1` | At least one file failed; it is retried by the next run, from its last completed stage |
+| `2` | The run could not start: invalid arguments, a missing or unreadable input root, or another run holding the output root |
+
+The batch command does not start the HTTP server.
+
+### `serve`: REST API
+
+```shell
+java -jar target/quarkus-app/quarkus-run.jar serve
+```
+
+It listens on port 8080 (`quarkus.http.port`) and runs over the configured input and output roots.
+
+| Request | Response |
+|---|---|
+| `POST /api/runs` | `202` with the run status (`runId`, `status: RUNNING`, …); `409` while another run, here or a batch `ingest`, holds the output root |
+| `GET /api/runs/{runId}` | `200` with `status` (`RUNNING`, `COMPLETED`, `FAILED`), `currentFile`, the counts of the batch summary, `failed` files with reasons, and `exportedRows`; `404` for an unknown id |
+| `GET /api/runs/latest` | The latest run, as above; `404` before the first run |
+| `GET /api/export/programs.csv`, `guests.csv`, `headlines.csv` | `200 text/csv; charset=UTF-8` with the current file; `404` before the first export |
+
+A run whose files partly fail still ends `COMPLETED`, with the failures listed. `FAILED` means the run could not run
+at all, for example because `ruc.input-root` is not set. Run statuses are kept in memory, so they are lost on restart.
+
+```shell
+curl -X POST localhost:8080/api/runs
+curl localhost:8080/api/runs/latest
+curl -o programs.csv localhost:8080/api/export/programs.csv
+```
+
+### One run at a time
+
+A run holds an operating-system lock on `<output>/.lock` while it works, so the batch command and the server never
+process the same output root at the same time. The lock is released when the run ends, and also when the process
+dies, so a run that was killed never blocks the next one.
+
+## Configuration
+
+Set in `src/main/resources/application.properties`, or override at start with `-Dkey=value` or environment
+variables (for example `RUC_INPUT_ROOT`).
+
+| Key | Default | Meaning |
+|---|---|---|
+| `ruc.input-root` | — | Folder tree with the broadcast files; required unless `--input` is given |
+| `ruc.output-root` | `./ruc-output` | Where state, transcripts and CSVs go |
+| `ruc.boundary-tolerance` | `PT5M` | How far two files may deviate from one hour apart and still count as consecutive |
+| `ruc.llm.max-retries` | `2` | Extra attempts when the model fails or answers with something unusable |
+| `ruc.stt.url` | `http://localhost:9000` | Base URL of the Whisper service |
+| `ruc.stt.language` | `pt` | Language hint for transcription; empty means auto-detect |
+| `ruc.stt.model` | — | Model name sent to the Whisper service |
+| `ruc.stt.timeout` | `PT30M` | Maximum time to transcribe one file |
+| `quarkus.langchain4j.ollama.base-url` | `http://localhost:11434` | Ollama |
+| `quarkus.langchain4j.ollama.chat-model.model-id` | `qwen2.5:14b` | Model used by both agents |
+| `quarkus.langchain4j.ollama.chat-model.model-options.num-ctx` | `32768` | Context window; see [Ollama](#llm-ollama) |
+| `quarkus.langchain4j.ollama.timeout` | `PT10M` | Maximum time for one model request |
+
+Times in file names are Europe/Lisbon local time, and all output times are Europe/Lisbon with their offset, for
+example `2004-07-26T00:01:00+01:00`. In the repeated hour when summer time ends, a file-name time is read as the
+first (summer-time) occurrence.
+
+## What gets written
+
+The output root mirrors the input tree, one folder per broadcast file:
+
+```
+ruc-output/
+├── .lock
+├── csv/
+│   ├── programs.csv
+│   ├── guests.csv
+│   └── headlines.csv
+└── files/
+    └── 2004/03/16/20040316230000/
+        ├── state.json        stage reached, status, last error, attempts
+        ├── transcript.json   time-coded transcript, written before segmentation starts
+        ├── segments.json     programs and station breaks with their offsets
+        └── analysis.json     the fields of each segment, written after every segment
+```
+
+Stages go `PENDING → TRANSCRIBED → SEGMENTED → ANALYZED`. A file that fails keeps what it had finished, and the next
+run continues from there; within analysis, segments already done are not sent to the model again. A file that reached
+`ANALYZED` is never processed again. Files whose content is neither WAV nor MP3 fail at transcription; files whose
+name is not `yyyyMMddHHmmss.wav` are skipped and reported.
+
+The CSVs are rebuilt after every run from every analysed file under the output root. They are UTF-8 with a byte
+order mark (so spreadsheet programs show accents), use `;` as separator and CRLF line endings, and quote a value only
+when it contains `;`, `"` or a line break.
+
+`programs.csv` has one row per program and one per station break, ordered by start time:
+
+```
+program_id;source_files;block_type;category;music_genre;program_name;author;sound_technician;start_time;end_time;summary;discrepancy;discrepancy_details
+20040316230000-01;20040316230000.wav;STATION_BREAK;MISC;;;;;2004-03-16T23:00:00+00:00;2004-03-16T23:01:00+00:00;;false;
+20040316230000-02;20040316230000.wav|20040317000000.wav;PROGRAM;MUSIC;rock;Rock em Stock;Ana Lopes;;2004-03-16T23:01:00+00:00;2004-03-17T00:30:00+00:00;;false;
+20040317000000-03;20040317000000.wav;PROGRAM;NEWS;;Noticiário RUC;;;2004-03-17T00:31:00+00:00;2004-03-17T01:00:00+00:00;A greve na universidade continua. …;true;"O locutor diz 02:00; o ficheiro indica 00:31."
+```
+
+- `program_id` is the first file's name without extension plus the segment number in that file.
+- `category` is one of `MUSIC`, `INTERVIEW`, `NEWS`, `SPORT`, `MISC`. `music_genre` is filled only for `MUSIC`, with
+  `misc` when no genre dominates. `summary` (2–5 sentences) and the headlines exist only for `NEWS` and `INTERVIEW`.
+- A program cut by the hour boundary appears once, listing every file in `source_files`. It is merged when the files
+  are an hour apart (± `ruc.boundary-tolerance`), both parts are programs reaching the boundary, and the names match
+  ignoring case and accents (or, without names, the author and category match).
+- Unknown people stay empty. Text is written in the language spoken: Portuguese speech gives European Portuguese, and
+  English artist and song names stay in English.
+
+`guests.csv` has one row per guest, and `headlines.csv` one row per headline (up to 10) with its position:
+
+```
+program_id;guest
+20040316230000-02;Pedro Gomes
+20040316230000-02;Maria Reis
+
+program_id;position;headline
+20040317000000-03;1;Greve na universidade
+20040317000000-03;2;Eleições académicas
+```
+
+## Manual verification
+
+Output quality depends on the real models, which the tests cannot check. Before cataloguing the archive, run one
+real hour end to end:
+
+1. Start Whisper and Ollama as described above.
+2. Put one recorded hour with talk in it (news or an interview is best) in an empty folder, then run
+   `java -jar target/quarkus-app/quarkus-run.jar ingest --input <folder> --output /tmp/ruc-check`.
+3. Check `files/…/transcript.json`: the text should be Portuguese and the last piece should end near 3600 seconds.
+4. Check `files/…/segments.json`: the boundaries should fall where shows, jingles and publicity really change, and
+   the last segment should reach the end of the hour. A plan that stops early points to a context window that is too
+   small for the model.
+5. Check `csv/programs.csv` and `csv/headlines.csv`:
+   - headlines and summaries of Portuguese speech are in European Portuguese, not Brazilian Portuguese or English;
+   - English artist and song names stay in English;
+   - people appear only when they are named on air, one per row in `guests.csv`;
+   - if the host mentions the time, `discrepancy` is `false` when it matches the file name and `true`, with both
+     times in the details, when it does not.
+6. Run the same command again: it should report `already done: 1` and make no calls to Whisper or Ollama.
+
+The agents' system messages are in English (checked by `AgentPromptTest`); only the generated content follows the
+spoken language.
