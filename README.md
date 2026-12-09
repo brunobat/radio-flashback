@@ -14,6 +14,31 @@ Files are processed strictly one at a time, in file-name time order.
 
 Built with Quarkus 4.0.0.CR1, LangChain4j (Ollama) and Java 21.
 
+## Quick start
+
+With Whisper and Ollama already running (the full setup of both is under [Prerequisites](#prerequisites)):
+
+```shell
+# 1. Both answer, and each has its model
+curl http://localhost:9000/v1/models       # Whisper: lists Systran/faster-whisper-large-v3
+curl http://localhost:11434/api/tags       # Ollama: lists qwen2.5:14b
+
+# 2. Build
+./mvnw package -DskipTests
+
+# 3. Process the archive; the CSVs are written to ./ruc-output/csv
+java -Druc.stt.model=Systran/faster-whisper-large-v3 \
+    -jar target/quarkus-app/quarkus-run.jar ingest --input /archive/ruc --output ./ruc-output
+```
+
+`--input` is a folder, never a single file, and only files named `yyyyMMddHHmmss.wav` in it are processed. An MP3
+recording is accepted when its name ends in `.wav`; the content is detected. To try one file, put it alone in a
+folder under such a name.
+
+If a service is on another address, add `-Druc.stt.url=http://localhost:<port>` for Whisper or
+`-Dquarkus.langchain4j.ollama.base-url=http://localhost:<port>` for Ollama in step 3. A missing model is fetched
+with `curl -X POST http://localhost:9000/v1/models/Systran/faster-whisper-large-v3` or `ollama pull qwen2.5:14b`.
+
 ## Bootstrapping the project
 
 The project was created with the Quarkus CLI for 4.0.0.CR1:
@@ -62,25 +87,74 @@ The default implementation, `WhisperSpeechToTextService`, uploads the file as mu
 `POST {ruc.stt.url}/v1/audio/transcriptions`, with `response_format=verbose_json`,
 `timestamp_granularities[]=segment`, the language hint (`ruc.stt.language`, default `pt`) and, when set, the model
 name (`ruc.stt.model`). The upload is named `.mp3` or `.wav` after the format detected from the file content, so MP3
-data saved under a `.wav` name is decoded correctly. Two servers expose this endpoint:
+data saved under a `.wav` name is decoded correctly. Two servers expose this endpoint.
 
-**faster-whisper server** (now published as *speaches*). It listens on port 8000 in the container; map it to 9000,
-the default of `ruc.stt.url`:
+#### speaches (formerly faster-whisper-server)
 
-```shell
-# CPU
-docker run -d --name whisper -p 9000:8000 ghcr.io/speaches-ai/speaches:latest-cpu
-# NVIDIA GPU (needs the NVIDIA container toolkit)
-docker run -d --name whisper --gpus all -p 9000:8000 ghcr.io/speaches-ai/speaches:latest-cuda
-```
+1. Start the container. It listens on port 8000 inside; publish it on 9000, the default of `ruc.stt.url`. The volume
+   keeps downloaded models across container restarts.
 
-Mount a volume on the image's Hugging Face cache folder (see the image documentation) so downloaded models survive
-a container restart. Set the model in `application.properties`, for example `ruc.stt.model=Systran/faster-whisper-large-v3`. Recent
-versions download a model only when asked, for example with
-`curl -X POST http://localhost:9000/v1/models/Systran/faster-whisper-large-v3`; check the server's documentation for
-the version you run.
+   ```shell
+   # CPU
+   docker run -d --name whisper -p 9000:8000 \
+       -v hf-hub-cache:/home/ubuntu/.cache/huggingface/hub ghcr.io/speaches-ai/speaches:latest-cpu
+   # NVIDIA GPU (needs the NVIDIA container toolkit)
+   docker run -d --name whisper --gpus all -p 9000:8000 \
+       -v hf-hub-cache:/home/ubuntu/.cache/huggingface/hub ghcr.io/speaches-ai/speaches:latest-cuda
+   ```
 
-**whisper.cpp server**, built from <https://github.com/ggml-org/whisper.cpp>, serving the same path:
+2. Wait until it answers:
+
+   ```shell
+   curl http://localhost:9000/health        # OK
+   ```
+
+3. Download a model. The server starts with none and does not download one on its own; a transcription request for
+   a model that is not installed is answered with `404`.
+
+   ```shell
+   curl -X POST http://localhost:9000/v1/models/Systran/faster-whisper-large-v3
+   curl http://localhost:9000/v1/models     # lists the installed models
+   ```
+
+4. Give ruc-memory the same model name. This server rejects a request without a model (`422`), so `ruc.stt.model` is
+   required with it. Uncomment the line in `application.properties` and rebuild, or pass it at start:
+
+   ```shell
+   java -Druc.stt.model=Systran/faster-whisper-large-v3 -jar target/quarkus-app/quarkus-run.jar serve
+   ```
+
+5. Optional: check the server on its own with any WAV or MP3 before running ruc-memory:
+
+   ```shell
+   curl http://localhost:9000/v1/audio/transcriptions \
+       -F file=@/archive/ruc/2004/03/16/20040316230000.wav \
+       -F model=Systran/faster-whisper-large-v3 -F language=pt -F response_format=verbose_json
+   ```
+
+   The answer is JSON with a `segments` list, each with `start`, `end` and `text`.
+
+#### A Whisper container that is already running
+
+Nothing has to be restarted; ruc-memory only needs its address and a model it has installed.
+
+1. Find the port it is published on: `docker ps --format '{{.Names}}\t{{.Image}}\t{{.Ports}}'`. For
+   `0.0.0.0:8000->8000/tcp` the base URL is `http://localhost:8000`.
+2. Check that it serves the OpenAI-compatible path, with the request of step 5 above against that port. A `404` on
+   the path itself means the image offers another API (some Whisper images only have `/asr`) and cannot be used
+   as it is; run one of the two servers of this section instead, or write an adapter as described below.
+3. For speaches, list the installed models with `curl http://localhost:<port>/v1/models` and download one if the
+   list is empty (step 3 above).
+4. Start ruc-memory with that address and model:
+
+   ```shell
+   java -Druc.stt.url=http://localhost:8000 -Druc.stt.model=Systran/faster-whisper-large-v3 \
+       -jar target/quarkus-app/quarkus-run.jar serve
+   ```
+
+#### whisper.cpp server
+
+Built from <https://github.com/ggml-org/whisper.cpp>, serving the same path:
 
 ```shell
 ./build/bin/whisper-server -m models/ggml-large-v3.bin --host 127.0.0.1 --port 9000 \
@@ -96,9 +170,11 @@ Which model to use:
   `medium` is several times faster at a modest cost in accuracy.
 - Raise `ruc.stt.timeout` (default 30 minutes per file) on slow machines.
 
-What was verified: the request and response format were tested against an HTTP stub that answers like these servers
-(`WhisperSpeechToTextServiceTest`, plus a run of the packaged application). Neither server itself was run while this
-project was built, so do one real hour first (see [Manual verification](#manual-verification)).
+What was verified: the request and response format are tested against an HTTP stub
+(`WhisperSpeechToTextServiceTest`). The speaches steps above were also run with the packaged application against
+`ghcr.io/speaches-ai/speaches:latest-cpu` and the `Systran/faster-whisper-tiny` model on a ten-second English
+sample, which produced a correct `transcript.json`. Portuguese quality, a full hour and the whisper.cpp server were
+not tried, so do one real hour first (see [Manual verification](#manual-verification)).
 
 **Using another speech-to-text engine.** Write a CDI bean that implements `SpeechToTextService` and mark it as the
 selected alternative; nothing else changes:
@@ -119,11 +195,38 @@ The end-to-end test does exactly this with `FakeSpeechToTextService`, enabled th
 
 ### LLM: Ollama
 
+Ollama uses port 11434. First check whether one is already running there, which is the case after a native install
+(the installer registers a service that starts with the machine):
+
+```shell
+curl http://localhost:11434/api/version
+```
+
+**If it answers**, use that one and do not start a container; a second Ollama on the same port fails with
+`Bind for 0.0.0.0:11434 failed: port is already allocated` or `address already in use`. Only pull the model:
+
+```shell
+ollama pull qwen2.5:14b
+```
+
+**If nothing answers**, start the container:
+
 ```shell
 # CPU, or add --gpus all for an NVIDIA GPU
 docker run -d --name ollama -p 11434:11434 -v ollama:/root/.ollama ollama/ollama
 docker exec ollama ollama pull qwen2.5:14b
 ```
+
+**To run the container next to an existing Ollama**, publish it on another host port and tell ruc-memory:
+
+```shell
+docker run -d --name ollama -p 11435:11434 -v ollama:/root/.ollama ollama/ollama
+docker exec ollama ollama pull qwen2.5:14b
+java -Dquarkus.langchain4j.ollama.base-url=http://localhost:11435 -jar target/quarkus-app/quarkus-run.jar serve
+```
+
+To see what holds a port: `docker ps --filter publish=11434` for containers, `sudo ss -ltnp | grep 11434` for
+other processes. A native Ollama is stopped with `sudo systemctl stop ollama`.
 
 The model is set by `quarkus.langchain4j.ollama.chat-model.model-id` (default `qwen2.5:14b`). The segmentation agent
 reads the whole hour in one request: about 9,000–10,000 Portuguese words plus time codes, around 25,000 tokens. The
@@ -189,6 +292,17 @@ java -jar target/quarkus-app/quarkus-run.jar serve
 
 It listens on port 8080 (`quarkus.http.port`) and runs over the configured input and output roots.
 
+The server takes the same settings as `ingest`, as `-D` options before `-jar`: `-Druc.input-root=/archive/ruc`
+instead of `--input`, and `-Druc.stt.model=…` for the Whisper model.
+
+The three ports and how to move each when it is taken:
+
+| Service | Default | To change it |
+|---|---|---|
+| ruc-memory REST API | 8080 | `-Dquarkus.http.port=8081` |
+| Whisper | 9000 | publish the container elsewhere (`-p 9001:8000`) and set `-Druc.stt.url=http://localhost:9001` |
+| Ollama | 11434 | publish the container elsewhere (`-p 11435:11434`) and set `-Dquarkus.langchain4j.ollama.base-url=http://localhost:11435` |
+
 | Request | Response |
 |---|---|
 | `POST /api/runs` | `202` with the run status (`runId`, `status: RUNNING`, …); `409` while another run, here or a batch `ingest`, holds the output root |
@@ -224,7 +338,7 @@ variables (for example `RUC_INPUT_ROOT`).
 | `ruc.llm.max-retries` | `2` | Extra attempts when the model fails or answers with something unusable |
 | `ruc.stt.url` | `http://localhost:9000` | Base URL of the Whisper service |
 | `ruc.stt.language` | `pt` | Language hint for transcription; empty means auto-detect |
-| `ruc.stt.model` | — | Model name sent to the Whisper service |
+| `ruc.stt.model` | — | Model name sent to the Whisper service; required by speaches, ignored by whisper.cpp |
 | `ruc.stt.timeout` | `PT30M` | Maximum time to transcribe one file |
 | `quarkus.langchain4j.ollama.base-url` | `http://localhost:11434` | Ollama |
 | `quarkus.langchain4j.ollama.chat-model.model-id` | `qwen2.5:14b` | Model used by both agents |
